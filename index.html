@@ -89,6 +89,9 @@ textarea { font: 12px/1.4 monospace; height: 180px; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; padding: 6px 12px; background: none; color: var(--text-secondary); }
 .seg button.act { background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+.tlctl { gap: 6px; }
+.tlctl > button { padding: 6px 12px; }
+.tlctl .seg button { padding: 6px 9px; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin: 6px 0 2px; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
 svg text { fill: var(--text-secondary); font-size: 11px; font-family: inherit; }
@@ -434,34 +437,74 @@ function lineChart(pts, { unit = "", color = "var(--accent)", height = 160 } = {
   });
   return s + `<line x1="${L}" x2="${W}" y1="${H - B}" y2="${H - B}" stroke="var(--text-secondary)" stroke-width="1"/></svg>`;
 }
-// Tagesrhythmus: eine Zeile pro Tag, 0-24 Uhr
-function timeline(dayStarts, A) {
-  const W = CW, L = 64, rowH = 28, Tp = 18, H = Tp + rowH * dayStarts.length + 4;
-  const X = sec => L + (W - L - 6) * sec / 86400;
-  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block">`;
-  for (let hh = 0; hh <= 24; hh += (W < 480 ? 6 : 3)) s += `<line class="grid" x1="${X(hh * 3600)}" x2="${X(hh * 3600)}" y1="${Tp - 3}" y2="${H}"/><text x="${X(hh * 3600)}" y="${Tp - 6}" text-anchor="middle">${hh}</text>`;
-  dayStarts.forEach((d0, r) => {
-    const y = Tp + r * rowH + 4, d1 = d0 + 86400;
-    s += `<text x="0" y="${y + 11.5}">${h(dayLabel(dayKey(d0)))}</text>`;
+// Zeitstrahl mit einstellbarem Ausschnitt.
+// rows = [{label, a, b}] (a/b = Unix-Sekunden, alle Zeilen gleich lang); eine Zeile = durchgehender Strahl ("Heute"),
+// mehrere Zeilen = ein Tag pro Zeile ("Tagesrhythmus"). key = Name fuer Zoom/Verschieben.
+function timeline(rows, A, key) {
+  const W = CW, single = rows.length === 1, L = single ? 4 : 64, rowH = single ? 44 : 28, Tp = 18, H = Tp + rowH * rows.length + 4;
+  const span = rows[0].b - rows[0].a, PW = W - L - 6;
+  const X = (t, r) => L + PW * (t - r.a) / span;
+  const bh = single ? 24 : 14, lh = single ? 6 : 4, cr = single ? 6 : 4.5;
+  const step = span <= 3600 ? 900 : span <= 3 * 3600 ? 1800 : span <= 6 * 3600 ? 3600 : span <= 12 * 3600 ? 7200 : (W < 480 ? 6 * 3600 : 3 * 3600);
+  let s = `<svg data-tl="${key}" viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block;touch-action:pan-y">`;
+  // Raster und Uhrzeiten (aus der ersten Zeile, alle Zeilen haben dieselben Tageszeiten)
+  const r0 = rows[0], ds = dayStart(r0.a);
+  for (let t = ds + Math.ceil((r0.a - ds) / step) * step; t <= r0.b; t += step) {
+    const x = X(t, r0), d = new Date(t * 1000), mid = d.getHours() === 0 && d.getMinutes() === 0;
+    s += `<line class="grid" x1="${x}" x2="${x}" y1="${Tp - 3}" y2="${H}"${mid && single ? ' style="stroke:var(--text-secondary)"' : ""}/>`;
+    if (x > L + 10 && x < W - 12) s += `<text x="${x}" y="${Tp - 6}" text-anchor="middle">${mid && single ? WD[d.getDay()] : d.getMinutes() ? hm(t) : d.getHours()}</text>`;
+  }
+  const txt = (x, w, y, t) => w > 30 ? `<text x="${x + w / 2}" y="${y}" text-anchor="middle" style="fill:#fff;font-size:10px;font-weight:600;pointer-events:none">${t}</text>` : "";
+  rows.forEach((r, i) => {
+    const y = Tp + i * rowH + 4;
+    if (!single) s += `<text x="0" y="${y + 11.5}">${h(r.label)}</text>`;
     for (const se of A.sessions) {
-      const a = Math.max(se.start, d0), b = Math.min(se.endEff, d1);
+      const a = Math.max(se.start, r.a), b = Math.min(se.endEff, r.b);
       if (b <= a) continue;
-      const x = X(a - d0), w = Math.max(2.5, X(b - d0) - x);
-      s += `<rect x="${x}" y="${y}" width="${w}" height="14" rx="2" fill="${sideColor(se.side)}" data-tip="${h(`<b>${sideName(se.side)}</b> ${hm(se.start)}–${se.end ? hm(se.end) : "läuft"}<br>${dur(se.min)}${se.auto ? " (automatisch beendet)" : ""}`)}"/>`;
+      const x = X(a, r), w = Math.max(2.5, X(b, r) - x);
+      s += `<rect x="${x}" y="${y}" width="${w}" height="${bh}" rx="3" fill="${sideColor(se.side)}" data-tip="${h(`<b>${sideName(se.side)}</b> ${hm(se.start)}–${se.end ? hm(se.end) : "läuft"}<br>${dur(se.min)}${se.auto ? " (automatisch beendet)" : ""}`)}"/>`
+        + txt(x, w, y + bh / 2 + 3.5, (se.side === 1 ? "L " : "R ") + Math.round(se.min) + "′");
     }
     for (const l of A.lights) {
-      const a = Math.max(l.start, d0), b = Math.min(l.end, d1);
+      const a = Math.max(l.start, r.a), b = Math.min(l.end, r.b);
       if (b <= a) continue;
-      const x = X(a - d0), w = Math.max(2, X(b - d0) - x);
-      s += `<rect x="${x}" y="${y + 16}" width="${w}" height="4" rx="1" fill="var(--licht)" data-tip="${h(`<b>Licht an</b> ${hm(l.start)}–${l.running ? "jetzt" : hm(l.end)}<br>${dur((l.end - l.start) / 60)}`)}"/>`;
+      const x = X(a, r), w = Math.max(2, X(b, r) - x);
+      s += `<rect x="${x}" y="${y + bh + 3}" width="${w}" height="${lh}" rx="1.5" fill="var(--licht)" data-tip="${h(`<b>Licht an</b> ${hm(l.start)}–${l.running ? "jetzt" : hm(l.end)}<br>${dur((l.end - l.start) / 60)}`)}"/>`;
     }
     for (const e of A.diapers) {
-      if (e.ts < d0 || e.ts >= d1) continue;
+      if (e.ts < r.a || e.ts >= r.b) continue;
       const st = e.type === T.STUHL;
-      s += `<circle cx="${X(e.ts - d0)}" cy="${y + 7}" r="4.5" fill="${st ? "var(--stuhl)" : "var(--urin)"}" stroke="var(--surface-1)" stroke-width="2" data-tip="${h(`<b>${st ? "Stuhl" : "Urin"}</b> ${hm(e.ts)}`)}"/>`;
+      s += `<circle cx="${X(e.ts, r)}" cy="${y + bh / 2}" r="${cr}" fill="${st ? "var(--stuhl)" : "var(--urin)"}" stroke="var(--surface-1)" stroke-width="2" data-tip="${h(`<b>${st ? "Stuhl" : "Urin"}</b> ${hm(e.ts)}`)}"/>`;
     }
   });
+  if (single) { const n = nowS(); if (n >= r0.a && n <= r0.b) { const x = Math.min(X(n, r0), W - 7); s += `<line x1="${x}" x2="${x}" y1="${Tp - 3}" y2="${H}" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="3 3"/>`; } }
   return s + "</svg>";
+}
+// Ausschnitt der Zeitstrahlen: h = Heute (Ende, null = jetzt), s = Statistik (Beginn ab Mitternacht)
+const tlView = { h: { w: 3 * 3600, end: null }, s: { w: 86400, off: 0 } };
+const TL_ZOOMS = [3600, 3 * 3600, 6 * 3600, 12 * 3600, 86400];
+function tlRange(key, rows) {
+  const r = rows[0], d = x => new Date(x * 1000);
+  const t = key === "h" ? (dayKey(r.a) === dayKey(r.b) ? "" : dayLabel(dayKey(r.a)) + " ") + hm(r.a) + " – " + (tlView.h.end == null ? "jetzt" : (dayKey(r.a) === dayKey(r.b) ? "" : dayLabel(dayKey(r.b)) + " ") + hm(r.b))
+    : (tlView.s.w === 86400 ? "0 – 24 Uhr" : hm(r.a) + " – " + (d(r.b).getHours() === 0 && r.b > r.a ? "24:00" : hm(r.b)) + " Uhr");
+  const v = tlView[key], pl = key === "h" ? false : v.off <= 0, pr = key === "h" ? v.end == null : v.off + v.w >= 86400;
+  return `<div class="row tlctl"><div class="seg">${TL_ZOOMS.map(z => `<button data-tlz="${key}:${z}" class="${v.w === z ? "act" : ""}">${z / 3600} h</button>`).join("")}</div>
+    <button data-tlp="${key}:-0.5" ${pl ? "disabled" : ""} aria-label="früher">‹</button><button data-tlp="${key}:0.5" ${pr ? "disabled" : ""} aria-label="später">›</button>
+    ${key === "h" && v.end != null ? `<button data-tlnow="1">Jetzt</button>` : ""}</div><div class="small muted" style="margin:6px 0 2px">${t}</div>`;
+}
+function tlRowsHeute() { const e = nv(tlView.h.end, nowS()); return [{ label: "", a: e - tlView.h.w, b: e }]; }
+function tlRowsStat(dayStarts) { const v = tlView.s; return dayStarts.map(d0 => ({ label: dayLabel(dayKey(d0)), a: d0 + v.off, b: d0 + v.off + v.w })); }
+// verschieben um frac × Fensterbreite (negativ = frueher)
+function tlPan(key, frac) {
+  const v = tlView[key]; tip.style.display = "none";
+  if (key === "h") { const n = nowS(); const e = Math.max(n - 31 * 86400, nv(v.end, n) + frac * v.w); v.end = e >= n - 60 ? null : e; }
+  else v.off = Math.max(0, Math.min(86400 - v.w, Math.round((v.off + frac * v.w) / 900) * 900));
+  render();
+}
+function tlZoom(key, w) {
+  const v = tlView[key]; tip.style.display = "none";
+  if (key === "s") { const c = v.off + v.w / 2; v.off = Math.max(0, Math.min(86400 - w, Math.round((c - w / 2) / 900) * 900)); }
+  v.w = w; render();
 }
 const legend = items => `<div class="legend">${items.map(([n, c]) => `<span><i style="background:${c}"></i>${h(n)}</span>`).join("")}</div>`;
 
@@ -513,8 +556,8 @@ function viewHeute(A) {
     <div class="tile"><div class="v">${todayD.filter(e => e.type === T.STUHL).length}</div><div class="l">Stuhl · zuletzt ${lastStuhl ? hm(lastStuhl.ts) : "–"}</div></div>
   </div></div>
   ${nightCard(A)}
-  <div class="card"><h2>Letzte 24 Stunden</h2>${legend([["Links", "var(--links)"], ["Rechts", "var(--rechts)"], ["Urin", "var(--urin)"], ["Stuhl", "var(--stuhl)"], ["Licht an", "var(--licht)"]])}
-    ${timeline([dayStart(nowS() - 86400), d0], A)}</div>
+  <div class="card"><h2>Zeitstrahl</h2>${tlRange("h", tlRowsHeute())}${legend([["Links", "var(--links)"], ["Rechts", "var(--rechts)"], ["Urin", "var(--urin)"], ["Stuhl", "var(--stuhl)"], ["Licht an", "var(--licht)"]])}
+    ${timeline(tlRowsHeute(), A, "h")}</div>
   <div class="card"><h2>Eintrag nachtragen</h2>
     <button data-new="1">+ Neuer Eintrag</button>
     <p class="small muted" style="margin:8px 0 0">Bestehende Einträge ändern oder löschen: im Verlauf antippen.</p></div>
@@ -612,7 +655,7 @@ function viewStatistik(A) {
     <div class="tile"><div class="v">${navg(n => n.avgPause) == null ? "–" : dur(navg(n => n.avgPause))}</div><div class="l">Ø Pause</div></div></div></div>
   <div class="card"><h2>Licht an pro Nacht</h2>${barChart(per.map(p => ({ label: p.label, tip: "Nacht auf " + p.tip, parts: [{ v: p.night ? p.night.count : 0, color: "var(--licht)", name: "Licht an" }] })), { unit: "×" })}</div>
   <div class="card"><h2>Längste Pause pro Nacht (h)</h2>${lineChart(per.map(p => ({ label: p.label, tip: "Nacht auf " + p.tip, v: p.night && p.night.maxPause != null ? Math.round(p.night.maxPause / 6) / 10 : null })), { unit: " h", color: "var(--licht)" })}</div>
-  <div class="card"><h2>Tagesrhythmus</h2>${legend([["Links", "var(--links)"], ["Rechts", "var(--rechts)"], ["Urin", "var(--urin)"], ["Stuhl", "var(--stuhl)"], ["Licht an", "var(--licht)"]])}${timeline(tlDays, A)}</div>
+  <div class="card"><h2>Tagesrhythmus</h2>${tlRange("s", tlRowsStat(tlDays))}${legend([["Links", "var(--links)"], ["Rechts", "var(--rechts)"], ["Urin", "var(--urin)"], ["Stuhl", "var(--stuhl)"], ["Licht an", "var(--licht)"]])}${timeline(tlRowsStat(tlDays), A, "s")}</div>
   <div class="card"><details><summary>Tabelle</summary><div style="overflow-x:auto"><table class="tv"><tr><th>Tag</th><th>Mahlz.</th><th>Links min</th><th>Rechts min</th><th>Ø Abstand h</th><th>Urin</th><th>Stuhl</th><th>Licht an (Nacht)</th><th>längste Pause h</th></tr>
     ${per.slice().reverse().map(p => `<tr><td>${h(p.tip)}</td><td>${p.meals}</td><td>${Math.round(p.L)}</td><td>${Math.round(p.R)}</td><td>${p.avgGap == null ? "–" : fmtV(p.avgGap)}</td><td>${p.urin}</td><td>${p.stuhl}</td><td>${p.night ? p.night.count : "–"}</td><td>${p.night && p.night.maxPause != null ? fmtV(p.night.maxPause / 60) : "–"}</td></tr>`).join("")}</table></div></details></div>`;
 }
@@ -648,6 +691,19 @@ function bind() {
   document.querySelectorAll("[data-i]").forEach(el => el.onclick = () => editSheet(vItems[+el.dataset.i]));
   document.querySelectorAll("[data-new]").forEach(b => b.onclick = () => editSheet(null));
   document.querySelectorAll("[data-restore]").forEach(b => b.onclick = () => { for (const id of b.dataset.restore.split(",")) if (db.events[id]) db.events[id].hidden = false; save(); render(); });
+  // Zeitstrahl: Zoom-Stufen, Verschieben per Knopf oder Wischen
+  document.querySelectorAll("[data-tlz]").forEach(b => b.onclick = () => { const [k, w] = b.dataset.tlz.split(":"); tlZoom(k, +w); });
+  document.querySelectorAll("[data-tlp]").forEach(b => b.onclick = () => { const [k, f] = b.dataset.tlp.split(":"); tlPan(k, +f); });
+  document.querySelectorAll("[data-tlnow]").forEach(b => b.onclick = () => { tlView.h.end = null; render(); });
+  document.querySelectorAll("svg[data-tl]").forEach(svg => {
+    let x0 = null;
+    svg.addEventListener("pointerdown", e => { x0 = e.clientX; });
+    svg.addEventListener("pointercancel", () => { x0 = null; });
+    svg.addEventListener("pointerup", e => {
+      if (x0 == null) return; const dx = e.clientX - x0; x0 = null;
+      if (Math.abs(dx) > 30) tlPan(svg.dataset.tl, -dx / svg.getBoundingClientRect().width);
+    });
+  });
   document.querySelectorAll("[data-range]").forEach(b => b.onclick = () => { range = +b.dataset.range; render(); });
   document.querySelectorAll("button[data-theme]").forEach(b => b.onclick = () => { db.theme = b.dataset.theme; save(); applyTheme(); render(); });
   on("#chkHidden", "change", e => { showHidden = e.target.checked; render(); });
