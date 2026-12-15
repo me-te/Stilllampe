@@ -558,7 +558,7 @@ function viewStatistik(A) {
   <div class="card"><h2>Ø Abstand zwischen Mahlzeiten (h)</h2>${lineChart(per.map(p => ({ label: p.label, tip: p.tip, v: p.avgGap == null ? null : Math.round(p.avgGap * 10) / 10 })), { unit: " h" })}</div>
   <div class="card"><h2>Windeln pro Tag</h2>${legend([["Urin", "var(--urin)"], ["Stuhl", "var(--stuhl)"]])}
     ${barChart(per.map(p => ({ label: p.label, tip: p.tip, parts: [{ v: p.urin, color: "var(--urin)", name: "Urin" }, { v: p.stuhl, color: "var(--stuhl)", name: "Stuhl" }] })))}</div>
-  <div class="card"><h2>Nächte (${db.settingnv(s.nightFrom, 20)}–${db.settingnv(s.nightTo, 8)} Uhr, ${nights.length} mit Daten)</h2><div class="grid4">
+  <div class="card"><h2>Nächte (${nv(db.settings.nightFrom, 20)}–${nv(db.settings.nightTo, 8)} Uhr, ${nights.length} mit Daten)</h2><div class="grid4">
     <div class="tile"><div class="v">${f1(navg(n => n.count))}</div><div class="l">× Licht an pro Nacht</div></div>
     <div class="tile"><div class="v">${navg(n => n.lightMin) == null ? "–" : dur(navg(n => n.lightMin))}</div><div class="l">Licht an gesamt</div></div>
     <div class="tile"><div class="v">${navg(n => n.maxPause) == null ? "–" : dur(navg(n => n.maxPause))}</div><div class="l">Ø längste Pause</div></div>
