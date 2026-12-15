@@ -28,7 +28,10 @@ html, body { margin: 0; background: var(--bg); color: var(--text-primary);
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
 header { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: calc(env(safe-area-inset-top) + 10px) 16px 8px;
   display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
-header h1 { font-size: 17px; margin: 0; flex: 1; font-weight: 600; }
+header { flex-wrap: wrap; row-gap: 6px; }
+header h1 { font-size: 17px; margin: 0; flex: 1; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header .status { display: flex; gap: 8px; order: 3; flex-basis: 100%; }
+@media (min-width: 560px) { header .status { order: 1; flex-basis: auto; } #btnSync { order: 2; } }
 .pill { font-size: 12px; color: var(--text-secondary); border: 1px solid var(--line); border-radius: 99px; padding: 3px 9px; white-space: nowrap; }
 .pill.on { color: var(--ok); border-color: var(--ok); }
 button { font: inherit; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--line);
@@ -46,17 +49,21 @@ nav button.act { color: var(--accent); font-weight: 600; }
 .muted { color: var(--text-secondary); }
 .small { font-size: 12px; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-@media (max-width: 520px) { .grid4 { grid-template-columns: 1fr 1fr; } }
-.tile { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 520px) { .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .grid2 { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+.tile { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; min-width: 0; }
 .tile .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .tile .l { font-size: 12px; color: var(--text-secondary); }
 .next { display: flex; align-items: center; gap: 16px; }
 .next .side { font-size: 40px; font-weight: 700; line-height: 1; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; margin-right: 6px; }
 .list .day { margin: 14px 2px 6px; font-weight: 600; color: var(--text-secondary); font-size: 13px; }
-.item { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+.item { display: flex; align-items: center; gap: 10px; padding: 11px 4px; border-bottom: 1px solid var(--line); }
+.item.tap { cursor: pointer; }
+.item.tap:active { background: var(--surface-2); }
+.item .chev { color: var(--text-secondary); }
 .item .t { width: 48px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .item .what { flex: 1; }
 .item.off { opacity: .45; text-decoration: line-through; }
@@ -64,8 +71,21 @@ nav button.act { color: var(--accent); font-weight: 600; }
 .badge { font-size: 11px; border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; color: var(--text-secondary); margin-left: 6px; }
 label.f { display: block; margin: 8px 0; }
 label.f span { display: block; font-size: 12px; color: var(--text-secondary); margin-bottom: 3px; }
-input, select { font: inherit; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; width: 100%; }
-input[type=checkbox] { width: auto; }
+/* 16px verhindert das automatische Zoomen von iOS beim Antippen */
+input, select, textarea { font: inherit; font-size: 16px; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; width: 100%; min-width: 0; max-width: 100%; }
+input[type=datetime-local] { -webkit-appearance: none; appearance: none; min-height: 42px; text-align: left; }
+input[type=datetime-local]::-webkit-date-and-time-value { text-align: left; }
+input[type=checkbox] { width: auto; vertical-align: middle; }
+textarea { font: 12px/1.4 monospace; height: 180px; }
+/* Bearbeiten-Fenster (unten eingeblendet) */
+#sheet { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
+#sheet[hidden] { display: none; }
+#sheet .bg { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .55); }
+#sheet .box { position: relative; width: 100%; max-width: 520px; max-height: 90vh; overflow: auto; background: var(--surface-1);
+  border: 1px solid var(--line); border-radius: 16px 16px 0 0; padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px); }
+#sheet h3 { margin: 0 0 6px; font-size: 16px; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.actions .sp { flex: 1; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; padding: 6px 12px; background: none; color: var(--text-secondary); }
 .seg button.act { background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
@@ -88,8 +108,7 @@ table.tv td:first-child, table.tv th:first-child { text-align: left; }
 <body>
 <header>
   <h1>Still-Lampe</h1>
-  <span id="batt" class="pill" hidden></span>
-  <span id="conn" class="pill">nicht verbunden</span>
+  <div class="status"><span id="conn" class="pill">nicht verbunden</span><span id="batt" class="pill" hidden></span></div>
   <button id="btnSync" class="primary">Verbinden</button>
 </header>
 <main id="main"></main>
@@ -101,6 +120,7 @@ table.tv td:first-child, table.tv th:first-child { text-align: left; }
 </nav>
 <div id="tip"></div>
 <div id="toast"></div>
+<div id="sheet" hidden><div class="bg"></div><div class="box" role="dialog"></div></div>
 
 <script>
 // Fehler sichtbar machen (hilft bei Browsern wie Bluefy ohne Konsole)
@@ -137,7 +157,7 @@ const LS = "stilllampe.v1";
 let db = load();
 function load() {
   try { const d = JSON.parse(localStorage.getItem(LS)); if (d && d.events) return d; } catch (e) {}
-  return { events: {}, lastSeq: 0, lastSync: 0, settings: { autoEnd: 60, maxPct: 80, lat: null, lon: null, nightFrom: 20, nightTo: 8 }, theme: "auto", demo: false };
+  return { events: {}, lastSeq: 0, lastSync: 0, settings: { autoEnd: 60, maxPct: 100, lat: null, lon: null, nightFrom: 20, nightTo: 8 }, theme: "auto", demo: false };
 }
 function save() { localStorage.setItem(LS, JSON.stringify(db)); }
 
@@ -291,8 +311,11 @@ function onStatus(v) {
   const b = $("#batt");
   if (lampStatus.batt !== 255) { b.hidden = false; b.textContent = "Akku " + lampStatus.batt + " %"; }
   if (lampStatus.count > db.lastSeq && !syncing && chars.ctrl) sync();   // neues Ereignis an der Lampe
-  if (tab !== "einstellungen") render();   // Formular nicht beim Tippen ueberschreiben
+  // nur neu zeichnen, wenn sich etwas Sichtbares geaendert hat (Status kommt alle 5 s)
+  const key = [lampStatus.batt, lampStatus.flags, lampStatus.side, lampStatus.count].join();
+  if (key !== lastStatusKey) { lastStatusKey = key; softRender(); }
 }
+let lastStatusKey = "";
 function onSettings(v) {
   if (v.byteLength >= 2) { db.settings.autoEnd = v.getUint8(0); db.settings.maxPct = v.getUint8(1); }
   if (v.byteLength >= 6) { db.settings.lampLat = v.getInt16(2, true) / 100; db.settings.lampLon = v.getInt16(4, true) / 100; }
@@ -321,7 +344,9 @@ async function sync() {
       if (!r.ok) { bad++; continue; }
       const id = "L" + r.seq, old = db.events[id];
       if (!old) n++;
-      db.events[id] = { id, seq: r.seq, ts: r.ts, type: r.type, flags: r.flags, src: "lampe", hidden: old ? old.hidden : false };
+      const ne = { id, seq: r.seq, ts: r.ts, type: r.type, flags: r.flags, src: "lampe", hidden: old ? old.hidden : false };
+      if (old && old.edited) { ne.ts = old.ts; ne.type = old.type; ne.edited = true; ne.origTs = old.origTs; ne.origType = old.origType; }   // Bearbeitung in der App behalten
+      db.events[id] = ne;
       db.lastSeq = Math.max(db.lastSeq, r.seq);
     }
     if (total < db.lastSeq) {   // Lampenspeicher wurde geloescht -> neu zaehlen, alte Daten behalten
@@ -348,14 +373,18 @@ async function writeSettings() {
 //  Diagramme (SVG, ohne Bibliotheken)
 // ======================================================================
 const tip = $("#tip");
-document.addEventListener("pointermove", e => {
+// Info-Blase: Maus = beim Darueberfahren, Touch = beim Antippen
+function tipAt(e) {
   const t = e.target.closest && e.target.closest("[data-tip]");
   if (!t) { tip.style.display = "none"; return; }
   tip.innerHTML = t.getAttribute("data-tip"); tip.style.display = "block";
-  const w = tip.offsetWidth, x = Math.min(e.clientX + 12, innerWidth - w - 8);
-  tip.style.left = x + "px"; tip.style.top = (e.clientY - tip.offsetHeight - 12) + "px";
-});
-document.addEventListener("pointerdown", e => { if (!e.target.closest("[data-tip]")) tip.style.display = "none"; });
+  const w = tip.offsetWidth, hh = tip.offsetHeight, x = Math.max(8, Math.min(e.clientX + 12, innerWidth - w - 8));
+  let y = e.clientY - hh - 12; if (y < 8) y = e.clientY + 18;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+document.addEventListener("pointermove", e => { if (e.pointerType === "mouse") tipAt(e); });
+document.addEventListener("pointerdown", tipAt);
+addEventListener("scroll", () => { tip.style.display = "none"; }, { passive: true });
 
 function niceMax(v) { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p; return 10 * p; }
 // Achse: gerade Schritte (1, 2, 2,5, 5 ...), hoechstens ~5 Linien
@@ -445,7 +474,15 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
 });
 $("#btnSync").onclick = () => chars.ctrl ? sync() : connect();
 
+// Neu zeichnen fuer Hintergrund-Anlaesse (Status, Timer, Groessenaenderung):
+// nicht, solange ein Fenster offen ist oder gerade ein Eingabefeld bedient wird
+function softRender() {
+  const a = document.activeElement;
+  if (sheetOpen || (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))) return;
+  render();
+}
 function render() {
+  if (sheetOpen) return;
   const A = analyse();
   const m = $("#main");
   CW = Math.max(280, Math.min(820, m.clientWidth - 2 * 14 - 2 * 14 - 2));
@@ -479,10 +516,8 @@ function viewHeute(A) {
   <div class="card"><h2>Letzte 24 Stunden</h2>${legend([["Links", "var(--links)"], ["Rechts", "var(--rechts)"], ["Urin", "var(--urin)"], ["Stuhl", "var(--stuhl)"], ["Licht an", "var(--licht)"]])}
     ${timeline([dayStart(nowS() - 86400), d0], A)}</div>
   <div class="card"><h2>Eintrag nachtragen</h2>
-    <div class="row"><select id="addType"><option value="L">Stillen links</option><option value="R">Stillen rechts</option><option value="U">Urin</option><option value="S">Stuhl</option></select></div>
-    <div class="grid2"><label class="f"><span>Zeitpunkt</span><input id="addTime" type="datetime-local" value="${localInput(nowS())}"></label>
-    <label class="f"><span>Dauer (min, nur Stillen)</span><input id="addDur" type="number" min="1" max="120" value="15"></label></div>
-    <button id="btnAdd">Hinzufügen</button></div>
+    <button data-new="1">+ Neuer Eintrag</button>
+    <p class="small muted" style="margin:8px 0 0">Bestehende Einträge ändern oder löschen: im Verlauf antippen.</p></div>
   <p class="small muted">Letzter Abgleich: ${db.lastSync ? new Date(db.lastSync * 1000).toLocaleString("de-DE") : "noch nie"}</p>`;
 }
 function nightCard(A) {
@@ -497,20 +532,32 @@ function nightCard(A) {
     <p class="small muted" style="margin:8px 0 0">Pause = Zeit zwischen zwei Lichtphasen. Kürzer als ${WAKE_MERGE_MIN} min zählt als ein Mal.</p></div>`;
 }
 function localInput(ts) { const d = new Date(ts * 1000); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+let vItems = [];   // Eintraege der Verlaufsliste (fuer das Antippen)
+const isEdited = ids => ids.some(id => db.events[id] && (db.events[id].edited || db.events[id].src === "manuell"));
 function viewVerlauf(A) {
   const items = [];
-  for (const s of A.sessions) items.push({ ts: s.start, html: `<span class="dot" style="background:${sideColor(s.side)}"></span>${sideName(s.side)} · ${s.end ? dur(s.min) : "läuft"}${s.auto ? '<span class="badge">auto beendet</span>' : ""}`, ids: [s.id, s.endId].filter(Boolean), off: false });
-  for (const l of A.lights) items.push({ ts: l.start, html: `<span class="dot" style="background:var(--licht)"></span>Licht an · ${l.running ? "läuft" : dur((l.end - l.start) / 60)}`, ids: [l.id, l.endId].filter(Boolean), off: false });
-  for (const e of A.diapers) items.push({ ts: e.ts, html: `<span class="dot" style="background:${e.type === T.STUHL ? "var(--stuhl)" : "var(--urin)"}"></span>${e.type === T.STUHL ? "Stuhl" : "Urin"}${e.src === "manuell" ? '<span class="badge">nachgetragen</span>' : ""}${e.flags & F.UNSURE ? '<span class="badge">Zeit unsicher</span>' : ""}`, ids: [e.id], off: false });
-  if (showHidden) for (const e of Object.values(db.events)) if ((e.hidden || e.flags & F.CANCEL) && e.type !== T.SYSTEM)
-    items.push({ ts: e.ts, html: `${typeText(e.type)}${e.flags & F.CANCEL ? '<span class="badge">an der Lampe storniert</span>' : '<span class="badge">ausgeblendet</span>'}`, ids: [e.id], off: true, restorable: !!e.hidden });
+  const badges = (ids, extra) => (extra || "") + (isEdited(ids) ? '<span class="badge">bearbeitet</span>' : "");
+  for (const s of A.sessions) { const ids = [s.id, s.endId].filter(Boolean);
+    items.push({ kind: "ses", ts: s.start, side: s.side, start: s.start, end: s.end, running: !s.end, ids, startId: s.id, endId: s.endId,
+      html: `<span class="dot" style="background:${sideColor(s.side)}"></span>${sideName(s.side)} · ${s.end ? dur(s.min) : "läuft"}${badges(ids, s.auto ? '<span class="badge">auto beendet</span>' : "")}` }); }
+  for (const l of A.lights) { const ids = [l.id, l.endId].filter(Boolean);
+    items.push({ kind: "light", ts: l.start, start: l.start, end: l.running ? null : l.end, running: !!l.running, ids, startId: l.id, endId: l.endId,
+      html: `<span class="dot" style="background:var(--licht)"></span>Licht an · ${l.running ? "läuft" : dur((l.end - l.start) / 60)}${badges(ids)}` }); }
+  for (const e of A.diapers) items.push({ kind: "dia", ts: e.ts, type: e.type, ids: [e.id], startId: e.id,
+    html: `<span class="dot" style="background:${e.type === T.STUHL ? "var(--stuhl)" : "var(--urin)"}"></span>${e.type === T.STUHL ? "Stuhl" : "Urin"}${badges([e.id], e.flags & F.UNSURE ? '<span class="badge">Zeit unsicher</span>' : "")}` });
+  if (showHidden) for (const e of Object.values(db.events)) if ((e.hidden || e.flags & F.CANCEL) && e.type !== T.SYSTEM && e.ts > 1e9)
+    items.push({ ts: e.ts, html: `${typeText(e.type)}${e.flags & F.CANCEL ? '<span class="badge">an der Lampe storniert</span>' : '<span class="badge">gelöscht</span>'}`, ids: [e.id], off: true, restorable: !!e.hidden });
   items.sort((a, b) => b.ts - a.ts);
-  let out = `<div class="row" style="justify-content:space-between"><span class="muted small">${items.length} Einträge</span><label class="small"><input type="checkbox" id="chkHidden" ${showHidden ? "checked" : ""}> ausgeblendete zeigen</label></div><div class="list">`, cur = "";
-  for (const it of items) {
+  vItems = items;
+  let out = `<div class="row" style="justify-content:space-between;margin-bottom:4px"><button data-new="1">+ Neuer Eintrag</button><label class="small muted"><input type="checkbox" id="chkHidden" ${showHidden ? "checked" : ""}> gelöschte/stornierte zeigen</label></div>
+    <p class="small muted" style="margin:6px 2px">${items.length} Einträge · zum Ändern oder Löschen antippen</p><div class="list">`, cur = "";
+  items.forEach((it, i) => {
     const k = dayKey(it.ts);
     if (k !== cur) { cur = k; out += `<div class="day">${dayLabel(k)}</div>`; }
-    out += `<div class="item${it.off ? " off" : ""}"><span class="t">${hm(it.ts)}</span><span class="what">${it.html}</span>${it.off ? (it.restorable ? `<button data-restore="${it.ids.join(",")}">zurück</button>` : "") : `<button data-hide="${it.ids.join(",")}">ausblenden</button>`}</div>`;
-  }
+    out += it.off
+      ? `<div class="item off"><span class="t">${hm(it.ts)}</span><span class="what">${it.html}</span>${it.restorable ? `<button data-restore="${it.ids.join(",")}">wiederherstellen</button>` : ""}</div>`
+      : `<div class="item tap" data-i="${i}"><span class="t">${hm(it.ts)}</span><span class="what">${it.html}</span><span class="chev">›</span></div>`;
+  });
   if (!items.length) out += `<p class="muted">Noch keine Einträge. Verbinde die Lampe oder lade unter Einstellungen Demo-Daten.</p>`;
   return out + "</div>";
 }
@@ -566,8 +613,8 @@ function viewStatistik(A) {
   <div class="card"><h2>Licht an pro Nacht</h2>${barChart(per.map(p => ({ label: p.label, tip: "Nacht auf " + p.tip, parts: [{ v: p.night ? p.night.count : 0, color: "var(--licht)", name: "Licht an" }] })), { unit: "×" })}</div>
   <div class="card"><h2>Längste Pause pro Nacht (h)</h2>${lineChart(per.map(p => ({ label: p.label, tip: "Nacht auf " + p.tip, v: p.night && p.night.maxPause != null ? Math.round(p.night.maxPause / 6) / 10 : null })), { unit: " h", color: "var(--licht)" })}</div>
   <div class="card"><h2>Tagesrhythmus</h2>${legend([["Links", "var(--links)"], ["Rechts", "var(--rechts)"], ["Urin", "var(--urin)"], ["Stuhl", "var(--stuhl)"], ["Licht an", "var(--licht)"]])}${timeline(tlDays, A)}</div>
-  <div class="card"><details><summary>Tabelle</summary><table class="tv"><tr><th>Tag</th><th>Mahlz.</th><th>Links min</th><th>Rechts min</th><th>Ø Abstand h</th><th>Urin</th><th>Stuhl</th><th>Licht an (Nacht)</th><th>längste Pause h</th></tr>
-    ${per.slice().reverse().map(p => `<tr><td>${h(p.tip)}</td><td>${p.meals}</td><td>${Math.round(p.L)}</td><td>${Math.round(p.R)}</td><td>${p.avgGap == null ? "–" : fmtV(p.avgGap)}</td><td>${p.urin}</td><td>${p.stuhl}</td><td>${p.night ? p.night.count : "–"}</td><td>${p.night && p.night.maxPause != null ? fmtV(p.night.maxPause / 60) : "–"}</td></tr>`).join("")}</table></details></div>`;
+  <div class="card"><details><summary>Tabelle</summary><div style="overflow-x:auto"><table class="tv"><tr><th>Tag</th><th>Mahlz.</th><th>Links min</th><th>Rechts min</th><th>Ø Abstand h</th><th>Urin</th><th>Stuhl</th><th>Licht an (Nacht)</th><th>längste Pause h</th></tr>
+    ${per.slice().reverse().map(p => `<tr><td>${h(p.tip)}</td><td>${p.meals}</td><td>${Math.round(p.L)}</td><td>${Math.round(p.R)}</td><td>${p.avgGap == null ? "–" : fmtV(p.avgGap)}</td><td>${p.urin}</td><td>${p.stuhl}</td><td>${p.night ? p.night.count : "–"}</td><td>${p.night && p.night.maxPause != null ? fmtV(p.night.maxPause / 60) : "–"}</td></tr>`).join("")}</table></div></details></div>`;
 }
 function viewEinstellungen() {
   const s = db.settings, con = !!chars.ctrl;
@@ -587,7 +634,7 @@ function viewEinstellungen() {
     <p class="small muted">Der Standort wird auf 0,01° gerundet (ca. 1 km) und nur an die Lampe übertragen. Die Uhr wird bei jedem Verbinden automatisch gestellt.</p>
   </div>
   <div class="card"><h2>Daten</h2>
-    <div class="row"><button id="btnCsv">CSV exportieren</button><button id="btnBackup">Sicherung speichern</button><button id="btnRestore">Sicherung laden</button><input id="fileRestore" type="file" accept=".json" hidden></div>
+    <div class="row"><button id="btnCsv">CSV exportieren</button><button id="btnBackup">Sicherung speichern</button><button id="btnRestore">Sicherung laden</button></div>
     <p class="small muted">Alle Daten liegen nur auf diesem Gerät im Browser. Ein zweites Handy gleicht sich direkt mit der Lampe ab.</p>
   </div>
   <div class="card"><h2>Darstellung</h2><div class="seg">${[["auto", "Automatisch"], ["dark", "Dunkel"], ["light", "Hell"]].map(([k, n]) => `<button data-theme="${k}" class="${db.theme === k ? "act" : ""}">${n}</button>`).join("")}</div></div>
@@ -598,22 +645,12 @@ function viewEinstellungen() {
 
 function bind() {
   const on = (sel, ev, fn) => { const el = $(sel); if (el) el.addEventListener(ev, fn); };
-  document.querySelectorAll("[data-hide]").forEach(b => b.onclick = () => { for (const id of b.dataset.hide.split(",")) if (db.events[id]) db.events[id].hidden = true; save(); render(); });
+  document.querySelectorAll("[data-i]").forEach(el => el.onclick = () => editSheet(vItems[+el.dataset.i]));
+  document.querySelectorAll("[data-new]").forEach(b => b.onclick = () => editSheet(null));
   document.querySelectorAll("[data-restore]").forEach(b => b.onclick = () => { for (const id of b.dataset.restore.split(",")) if (db.events[id]) db.events[id].hidden = false; save(); render(); });
   document.querySelectorAll("[data-range]").forEach(b => b.onclick = () => { range = +b.dataset.range; render(); });
-  document.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { db.theme = b.dataset.theme; save(); applyTheme(); render(); });
+  document.querySelectorAll("button[data-theme]").forEach(b => b.onclick = () => { db.theme = b.dataset.theme; save(); applyTheme(); render(); });
   on("#chkHidden", "change", e => { showHidden = e.target.checked; render(); });
-  on("#btnAdd", "click", () => {
-    const t = $("#addType").value, ts = Math.floor(new Date($("#addTime").value).getTime() / 1000), d = Math.max(1, +$("#addDur").value || 15);
-    if (!ts) return toast("Bitte Zeitpunkt angeben");
-    const id = "M" + Date.now();
-    const mk = (suffix, type, at) => db.events[id + suffix] = { id: id + suffix, ts: at, type, flags: 0, src: "manuell", hidden: false };
-    if (t === "L") { mk("a", T.L_START, ts); mk("b", T.L_END, ts + d * 60); }
-    if (t === "R") { mk("a", T.R_START, ts); mk("b", T.R_END, ts + d * 60); }
-    if (t === "U") mk("a", T.URIN, ts);
-    if (t === "S") mk("a", T.STUHL, ts);
-    save(); toast("Eingetragen"); render();
-  });
   on("#btnGeo", "click", () => {
     if (!navigator.geolocation) return toast("Standort nicht verfügbar");
     navigator.geolocation.getCurrentPosition(p => {
@@ -624,7 +661,7 @@ function bind() {
   const readForm = () => {
     const s = db.settings;
     s.autoEnd = Math.min(240, Math.max(5, +$("#setAuto").value || 60));
-    s.maxPct = Math.min(100, Math.max(10, +$("#setMax").value || 80));
+    s.maxPct = Math.min(100, Math.max(10, +$("#setMax").value || 100));
     const la = $("#setLat").value, lo = $("#setLon").value;
     s.nightFrom = Math.min(23, Math.max(12, +$("#setNf").value || 20)); s.nightTo = Math.min(12, Math.max(0, +$("#setNt").value || 8));
     s.lat = la === "" ? null : Math.max(-90, Math.min(90, +la)); s.lon = lo === "" ? null : Math.max(-180, Math.min(180, +lo));
@@ -642,22 +679,165 @@ function bind() {
     download("still-lampe_" + dayKey(nowS()) + ".csv", "﻿" + rows.map(r => r.join(";")).join("\r\n"), "text/csv");
   });
   on("#btnBackup", "click", () => download("still-lampe_sicherung_" + dayKey(nowS()) + ".json", JSON.stringify(db), "application/json"));
-  on("#btnRestore", "click", () => $("#fileRestore").click());
-  on("#fileRestore", "change", async e => {
-    const f = e.target.files[0]; if (!f) return;
-    try { const d = JSON.parse(await f.text()); if (!d.events) throw new Error("keine Sicherung"); db = d; save(); toast("Sicherung geladen"); render(); }
-    catch (err) { toast("Datei nicht lesbar: " + err.message, 4000); }
+  on("#btnRestore", "click", restoreSheet);
+  on("#btnDemo", "click", async () => {
+    if (db.demo) { db.events = {}; db.lastSeq = 0; db.demo = false; }
+    else { if (Object.keys(db.events).length && !await ask("Demo-Daten ersetzen die vorhandenen Daten in der App. Fortfahren?", "Ersetzen", true)) return;
+      db.events = demoEvents(); db.lastSeq = 0; db.demo = true; }
+    save(); render();
   });
-  on("#btnDemo", "click", () => { if (db.demo) { db.events = {}; db.lastSeq = 0; db.demo = false; } else { if (Object.keys(db.events).length && !confirm("Demo-Daten ersetzen die vorhandenen Daten in der App. Fortfahren?")) return; db.events = demoEvents(); db.lastSeq = 0; db.demo = true; } save(); render(); });
-  on("#btnWipe", "click", () => { if (confirm("Alle Daten in dieser App löschen? Daten in der Lampe bleiben erhalten.")) { db.events = {}; db.lastSeq = 0; db.lastSync = 0; db.demo = false; save(); render(); } });
+  on("#btnWipe", "click", async () => { if (await ask("Alle Daten in dieser App löschen? Daten in der Lampe bleiben erhalten.", "Löschen", true)) { db.events = {}; db.lastSeq = 0; db.lastSync = 0; db.demo = false; save(); render(); } });
   on("#btnClr", "click", async () => {
-    if (!confirm("Alle Ereignisse in der Lampe endgültig löschen? Bereits abgeglichene Daten bleiben in der App.")) return;
+    if (!await ask("Alle Ereignisse in der Lampe endgültig löschen? Bereits abgeglichene Daten bleiben in der App.", "Lampe löschen", true)) return;
     try { await chars.ctrl.writeValue(new Uint8Array([0x03, 0x43, 0x4C, 0x52])); toast("Lampenspeicher gelöscht"); } catch (e) { toast(e.message, 4000); }
   });
 }
+// ======================================================================
+//  Fenster (Bearbeiten, Rueckfragen) – ersetzt confirm(), das in Bluefy nicht geht
+// ======================================================================
+let sheetOpen = false, sheetCancel = null;
+function openSheet(html, bindFn, onCancel) {
+  const s = $("#sheet"), box = s.querySelector(".box");
+  box.innerHTML = html; s.hidden = false; sheetOpen = true; sheetCancel = onCancel || null; tip.style.display = "none";
+  if (bindFn) bindFn(box);
+}
+function closeSheet(cancelled) {
+  const c = sheetCancel; sheetCancel = null;
+  $("#sheet").hidden = true; sheetOpen = false;
+  if (cancelled && c) c();
+  render();
+}
+$("#sheet .bg").onclick = () => closeSheet(true);
+function ask(text, okLabel, danger) {
+  return new Promise(res => openSheet(
+    `<p style="margin:4px 0 0">${h(text)}</p><div class="actions"><span class="sp"></span><button data-a="0">Abbrechen</button><button data-a="1" class="${danger ? "danger" : "primary"}">${h(okLabel || "OK")}</button></div>`,
+    box => box.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { closeSheet(false); res(b.dataset.a === "1"); }),
+    () => res(false)));
+}
+// "2026-12-15T10:20" (Ortszeit) -> Unix-Sekunden
+function parseLocal(v) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(v || "");
+  return m ? Math.floor(new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() / 1000) : null;
+}
+// Ereignis aendern; bei Lampen-Ereignissen wird der Originalwert gemerkt und die Aenderung beim Abgleich behalten
+function updEvent(id, patch) {
+  const e = db.events[id]; if (!e) return;
+  if (e.src === "lampe" && !e.edited) { e.origTs = e.ts; e.origType = e.type; }
+  e.edited = true;
+  Object.assign(e, patch);
+}
+let mSeq = 0;
+function addEvent(type, ts) { const id = "M" + Date.now() + "_" + (mSeq++); db.events[id] = { id, ts, type, flags: 0, src: "manuell", hidden: false }; return id; }
+// Loeschen: Lampen-Ereignisse nur ausblenden (sonst kaemen sie beim Abgleich zurueck), eigene wirklich entfernen
+function delEvents(ids) { for (const id of ids) { const e = db.events[id]; if (!e) continue; if (e.src === "lampe") e.hidden = true; else delete db.events[id]; } }
+
+// Eintrag bearbeiten (it = Eintrag aus dem Verlauf) oder neu anlegen (it = null)
+function editSheet(it) {
+  const isNew = !it, kind = it ? it.kind : "ses";
+  let typeSel = "";
+  if (isNew) typeSel = `<option value="L">Stillen links</option><option value="R">Stillen rechts</option><option value="U">Urin</option><option value="S">Stuhl</option>`;
+  else if (kind === "ses") typeSel = `<option value="L" ${it.side === 1 ? "selected" : ""}>Stillen links</option><option value="R" ${it.side === 2 ? "selected" : ""}>Stillen rechts</option>`;
+  else if (kind === "dia") typeSel = `<option value="U" ${it.type === T.URIN ? "selected" : ""}>Urin</option><option value="S" ${it.type === T.STUHL ? "selected" : ""}>Stuhl</option>`;
+  const title = isNew ? "Neuer Eintrag" : kind === "ses" ? "Stillen bearbeiten" : kind === "light" ? "Licht an bearbeiten" : "Windel bearbeiten";
+  const st = isNew ? nowS() - 15 * 60 : it.start || it.ts;
+  const en = isNew ? nowS() : it.end;
+  const orig = it ? it.ids.map(id => db.events[id]).filter(e => e && e.edited && e.origTs) : [];
+  const html = `<h3>${title}</h3>
+    ${typeSel ? `<label class="f"><span>Art</span><select id="edType" ${it && it.running ? "disabled" : ""}>${typeSel}</select></label>` : ""}
+    <label class="f"><span id="edStartL">Beginn</span><input id="edStart" type="datetime-local" value="${localInput(st)}"></label>
+    <label class="f" id="edEndF"><span>Ende${it && it.running ? " (leer lassen = läuft noch)" : ""}</span><input id="edEnd" type="datetime-local" value="${en ? localInput(en) : ""}"></label>
+    <p class="small muted" id="edInfo" style="margin:4px 0 0"></p>
+    ${orig.length ? `<p class="small muted" style="margin:4px 0 0">Ursprünglich von der Lampe: ${orig.map(e => hm(e.origTs)).join(" – ")} Uhr</p>` : ""}
+    <div class="actions">${isNew ? "" : `<button id="edDel" class="danger">Löschen</button>`}<span class="sp"></span><button id="edCancel">Abbrechen</button><button id="edSave" class="primary">Speichern</button></div>`;
+  openSheet(html, box => {
+    const q = s => box.querySelector(s), typ = () => q("#edType") ? q("#edType").value : "LI";
+    const hasEnd = () => typ() === "L" || typ() === "R" || typ() === "LI";
+    const upd = () => {
+      q("#edEndF").style.display = hasEnd() ? "" : "none";
+      q("#edStartL").textContent = hasEnd() ? "Beginn" : "Zeitpunkt";
+      const a = parseLocal(q("#edStart").value), b = parseLocal(q("#edEnd").value);
+      q("#edInfo").textContent = hasEnd() && a && b ? (b > a ? "Dauer: " + dur((b - a) / 60) : "Ende liegt vor dem Beginn") : "";
+    };
+    ["#edStart", "#edEnd", "#edType"].forEach(s => { const el = q(s); if (el) { el.addEventListener("input", upd); el.addEventListener("change", upd); } });
+    upd();
+    q("#edCancel").onclick = () => closeSheet(true);
+    if (q("#edDel")) q("#edDel").onclick = async () => {
+      if (!await ask("Diesen Eintrag löschen?" + (it.ids.some(id => db.events[id] && db.events[id].src === "lampe") ? " (Er bleibt unter „gelöschte zeigen“ wiederherstellbar.)" : ""), "Löschen", true)) return;
+      delEvents(it.ids); save(); toast("Gelöscht"); render();
+    };
+    q("#edSave").onclick = () => {
+      const t = typ(), a = parseLocal(q("#edStart").value), b = hasEnd() ? parseLocal(q("#edEnd").value) : null;
+      if (!a) return toast("Bitte Beginn angeben");
+      if (a > nowS() + 60) return toast("Der Zeitpunkt liegt in der Zukunft");
+      if (hasEnd()) {
+        if (b == null && !(it && it.running)) return toast("Bitte Ende angeben");
+        if (b != null && b <= a) return toast("Das Ende muss nach dem Beginn liegen");
+        if (b != null && b - a > 12 * 3600) return toast("Länger als 12 Stunden – bitte Zeiten prüfen");
+      }
+      if (isNew) {
+        if (t === "L" || t === "R") { addEvent(t === "L" ? T.L_START : T.R_START, a); addEvent(t === "L" ? T.L_END : T.R_END, b); }
+        else addEvent(t === "U" ? T.URIN : T.STUHL, a);
+      } else if (kind === "dia") {
+        updEvent(it.startId, { ts: a, type: t === "U" ? T.URIN : T.STUHL });
+      } else {
+        const sT = kind === "light" ? T.LIGHT_ON : t === "L" ? T.L_START : T.R_START, eT = kind === "light" ? T.LIGHT_OFF : t === "L" ? T.L_END : T.R_END;
+        updEvent(it.startId, { ts: a, type: sT });
+        if (b != null) { if (it.endId) updEvent(it.endId, { ts: b, type: eT }); else addEvent(eT, b); }
+      }
+      save(); closeSheet(false); toast(isNew ? "Eingetragen" : "Gespeichert");
+    };
+  });
+}
+
+// Datei speichern: iPhone (v. a. Bluefy) kann keine Downloads -> Teilen-Menue oder Text zum Kopieren
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 function download(name, text, type) {
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+  if (isIOS) {
+    let file = null; try { file = new File([text], name, { type }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: name }).catch(e => { if (e.name !== "AbortError") textSheet(name, text); });
+      return;
+    }
+    return textSheet(name, text);
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function copyText(ta) {
+  ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+  const ok = () => toast("Kopiert");
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(ok, () => { document.execCommand("copy"); ok(); });
+  else { document.execCommand("copy"); ok(); }
+}
+function textSheet(name, text) {
+  openSheet(`<h3>${h(name)}</h3><p class="small muted" style="margin:0 0 8px">Dieser Browser kann keine Dateien speichern. Text kopieren und z. B. in Notizen oder eine Mail einfügen.</p>
+    <textarea id="txOut" readonly></textarea><div class="actions"><span class="sp"></span><button id="txClose">Schließen</button><button id="txCopy" class="primary">Kopieren</button></div>`, box => {
+    const ta = box.querySelector("#txOut"); ta.value = text;
+    box.querySelector("#txCopy").onclick = () => copyText(ta);
+    box.querySelector("#txClose").onclick = () => closeSheet(true);
+  });
+}
+function loadBackup(txt) {
+  const d = JSON.parse(txt); if (!d || !d.events) throw new Error("keine Sicherung der Still-Lampe");
+  db = d; save(); toast("Sicherung geladen");
+}
+function restoreSheet() {
+  openSheet(`<h3>Sicherung laden</h3><p class="small muted" style="margin:0 0 8px">Ersetzt alle Daten in dieser App.</p>
+    <button id="rsFile">Datei auswählen</button><input id="rsInput" type="file" accept=".json,application/json,text/plain" style="display:none">
+    <label class="f"><span>oder kopierten Text einfügen</span><textarea id="rsText"></textarea></label>
+    <div class="actions"><span class="sp"></span><button id="rsClose">Abbrechen</button><button id="rsLoad" class="primary">Text laden</button></div>`, box => {
+    const q = s => box.querySelector(s);
+    q("#rsFile").onclick = () => q("#rsInput").click();
+    q("#rsInput").onchange = e => {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => { try { loadBackup(r.result); closeSheet(false); } catch (err) { toast("Datei nicht lesbar: " + err.message, 4000); } };
+      r.readAsText(f);
+    };
+    q("#rsLoad").onclick = () => { try { loadBackup(q("#rsText").value); closeSheet(false); } catch (err) { toast("Text nicht lesbar: " + err.message, 4000); } };
+    q("#rsClose").onclick = () => closeSheet(true);
+  });
 }
 function applyTheme() {
   const t = db.theme === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : db.theme;
@@ -702,8 +882,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 }
 document.querySelectorAll("nav button").forEach(x => x.classList.toggle("act", x.dataset.tab === tab));
 render();
-let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(render, 200); });
-setInterval(() => { if (tab === "heute") render(); }, 30000);
+let rz, lastW = innerWidth; addEventListener("resize", () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(softRender, 200); });   // iOS-Tastatur aendert nur die Hoehe
+setInterval(() => { if (tab === "heute") softRender(); }, 30000);
 } catch (e) { showErr("Start: " + e.message + "\n" + (e.stack || "")); }
 })();
 </script>
