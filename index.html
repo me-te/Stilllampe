@@ -89,6 +89,22 @@ textarea { font: 12px/1.4 monospace; height: 180px; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; padding: 6px 12px; background: none; color: var(--text-secondary); }
 .seg button.act { background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+/* Tasten wie an der Lampe */
+.keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; text-align: center; }
+.key { background: none; border: 0; padding: 4px 0; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text-primary); }
+.key .c { width: 64px; height: 64px; border-radius: 50%; border: 3px solid var(--k); background: var(--surface-2); position: relative;
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px; color: var(--k); transition: background .2s, box-shadow .2s; }
+.key .n { font-size: 13px; }
+.key .s { font-size: 11px; color: var(--text-secondary); min-height: 14px; }
+.key.on .c { background: var(--k); color: #fff; box-shadow: 0 0 18px 4px var(--k); }
+.key.hint .c { animation: hint 1.6s ease-in-out infinite; }
+.key.flash .c { animation: flash 1.5s ease-out forwards; }
+.key.blink .c { animation: blink .48s steps(1) forwards; }
+.key:active .c { transform: scale(.94); }
+@keyframes hint { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 14px 3px var(--k); } }
+@keyframes flash { 0% { background: var(--k); color: #fff; box-shadow: 0 0 22px 6px var(--k); } 70% { background: var(--k); color: #fff; box-shadow: 0 0 18px 4px var(--k); } 100% { background: var(--surface-2); box-shadow: none; } }
+@keyframes blink { 0%, 50% { background: var(--k); box-shadow: 0 0 18px 4px var(--k); } 25%, 75% { background: var(--surface-2); box-shadow: none; } }
+@media (max-width: 360px) { .key .c { width: 54px; height: 54px; } }
 .tlctl { gap: 6px; }
 .tlctl > button { padding: 6px 12px; }
 .tlctl .seg button { padding: 6px 9px; }
@@ -149,7 +165,7 @@ const UUID = s => `7d1a000${s}-5f0c-4b8e-9b2a-3c6e5a1d0b01`;
 const SVC = UUID(1), CH_TIME = UUID(2), CH_STAT = UUID(3), CH_CTRL = UUID(4), CH_DATA = UUID(5), CH_SETT = UUID(6);
 const T = { STUHL: 1, URIN: 2, L_START: 3, L_END: 4, R_START: 5, R_END: 6, SYSTEM: 8, LIGHT_ON: 9, LIGHT_OFF: 10 };
 const WAKE_MERGE_MIN = 3;        // Lichtphasen mit kuerzerer Pause zaehlen als ein Aufwachen
-const F = { UNSURE: 1, AUTO: 2, CANCEL: 4 };
+const F = { UNSURE: 1, AUTO: 2, CANCEL: 4, APP: 8 };   // APP = in einer App erfasst und in die Lampe uebertragen
 const MEAL_GAP_MIN = 15;         // Seiten mit weniger Pause gelten als eine Mahlzeit
 const RESYNC_BACK = 30;          // so viele Ereignisse werden zur Sicherheit erneut geholt (Storno-Markierungen)
 
@@ -267,7 +283,11 @@ function nextSide(A) {
 // ======================================================================
 //  Bluetooth
 // ======================================================================
-let dev = null, chars = {}, syncing = false, rx = [], rxDone = null;
+let dev = null, chars = {}, syncing = false, syncAgain = false, rx = [], rxDone = null;
+// GATT-Schreibvorgaenge nacheinander ausfuehren (gleichzeitige Zugriffe lehnt Web Bluetooth ab)
+let gq = Promise.resolve();
+function gatt(fn) { const p = gq.then(() => fn()); gq = p.catch(() => {}); return p; }
+const lampCanApp = () => !!(chars.ctrl && lampStatus && lampStatus.fw >= 5);   // Firmware kann App-Tasten/-Ereignisse
 async function connect() {
   if (!navigator.bluetooth) {
     toast("Dieser Browser kann kein Bluetooth. Android: Chrome. iPhone: App „Bluefy“.", 5000); return;
@@ -303,7 +323,7 @@ function setConn(on) {
 }
 async function setClock() {
   const b = new DataView(new ArrayBuffer(4)); b.setUint32(0, nowS(), true);
-  await chars.time.writeValue(b.buffer);
+  await gatt(() => chars.time.writeValue(b.buffer));
 }
 let lampStatus = null;
 function onStatus(v) {
@@ -332,15 +352,30 @@ function onData(e) {
   const bytes = new Uint8Array(v.buffer, v.byteOffset, 10);
   rx.push({ seq, ts, type, flags, ok: crc16(bytes) === crc });
 }
+// In der App erfasste Eintraege (ohne Verbindung oder nachgetragen) an die Lampe senden
+async function uploadQueued() {
+  if (!lampCanApp()) return 0;
+  const q = Object.values(db.events).filter(e => e.queued && e.src === "manuell" && !e.hidden).sort((a, b) => a.ts - b.ts);
+  for (const e of q) {
+    const b = new DataView(new ArrayBuffer(6)); b.setUint8(0, 0x05); b.setUint32(1, e.ts, true); b.setUint8(5, e.type);
+    await gatt(() => chars.ctrl.writeValue(b.buffer));
+    e.queued = false; e.uploaded = true; save();
+    await new Promise(r => setTimeout(r, 40));
+  }
+  return q.length;
+}
 async function sync() {
-  if (!chars.ctrl || syncing) return;
+  if (!chars.ctrl) return;
+  if (syncing) { syncAgain = true; return; }
   syncing = true; $("#btnSync").disabled = true;
   try {
+    const up = await uploadQueued();
+    if (up) { toast(up + " Einträge an die Lampe übertragen"); await new Promise(r => setTimeout(r, 300)); }
     rx = [];
     const from = Math.max(1, db.lastSeq - RESYNC_BACK + 1);
     const done = new Promise((res, rej) => { rxDone = res; setTimeout(() => rej(new Error("Zeitüberschreitung beim Abgleich")), 60000); });
     const b = new DataView(new ArrayBuffer(5)); b.setUint8(0, 0x01); b.setUint32(1, from, true);
-    await chars.ctrl.writeValue(b.buffer);
+    await gatt(() => chars.ctrl.writeValue(b.buffer));
     const total = await done;
     let n = 0, bad = 0;
     for (const r of rx) {
@@ -349,6 +384,10 @@ async function sync() {
       if (!old) n++;
       const ne = { id, seq: r.seq, ts: r.ts, type: r.type, flags: r.flags, src: "lampe", hidden: old ? old.hidden : false };
       if (old && old.edited) { ne.ts = old.ts; ne.type = old.type; ne.edited = true; ne.origTs = old.origTs; ne.origType = old.origType; }   // Bearbeitung in der App behalten
+      if (!old && (r.flags & F.APP)) {   // von dieser App hochgeladen -> eigene Kopie durch den Lampen-Eintrag ersetzen
+        const mine = Object.values(db.events).find(e => e.uploaded && e.src === "manuell" && e.ts === r.ts && e.type === r.type);
+        if (mine) { ne.hidden = !!mine.hidden; delete db.events[mine.id]; n--; }
+      }
       db.events[id] = ne;
       db.lastSeq = Math.max(db.lastSeq, r.seq);
     }
@@ -358,10 +397,11 @@ async function sync() {
     }
     db.lastSync = nowS(); save();
     const a = new DataView(new ArrayBuffer(5)); a.setUint8(0, 0x02); a.setUint32(1, db.lastSeq, true);
-    await chars.ctrl.writeValue(a.buffer);
+    await gatt(() => chars.ctrl.writeValue(a.buffer));
     if (n || bad) toast(n + " neue Einträge" + (bad ? ", " + bad + " fehlerhaft verworfen" : ""));
   } catch (e) { console.error(e); toast(e.message, 4000); }
   syncing = false; $("#btnSync").disabled = false; render();
+  if (syncAgain) { syncAgain = false; setTimeout(sync, 50); }
 }
 async function writeSettings() {
   const s = db.settings;
@@ -536,6 +576,60 @@ function render() {
   if (tab === "einstellungen") m.innerHTML = viewEinstellungen();
   bind();
 }
+// ======================================================================
+//  Tasten wie an der Lampe (1 Links, 2 Rechts, 3 Stuhl, 4 Urin)
+// ======================================================================
+const KEYS = [[1, "Links", "L", "var(--links)"], [3, "Stuhl", "S", "var(--stuhl)"], [4, "Urin", "U", "var(--urin)"], [2, "Rechts", "R", "var(--rechts)"]];
+const keyFx = {};        // Leuchteffekt je Taste: { kind: "flash" | "blink", t: ms }
+const lastPress = {};    // letzter Druck je Taste (fuer das Storno-Fenster von 5 s): { t: ms, id }
+const CANCEL_MS = 5000;
+function keysCard(A, N) {
+  const run = A.sessions.find(s => s.open);
+  const active = chars.ctrl && lampStatus ? lampStatus.side : run ? run.side : 0;
+  const now = Date.now();
+  const btn = ([code, name, ch, col]) => {
+    const side = code <= 2 ? code : 0, fx = keyFx[code];
+    let cls = "key", style = "";
+    if (side && active === side) cls += " on";
+    else if (side && !active && N.side === side) cls += " hint";
+    if (fx && now - fx.t < (fx.kind === "flash" ? 1500 : 480)) { cls += " " + fx.kind; style = `animation-delay:-${(now - fx.t) / 1000}s`; }
+    const sub = side && active === side && run && run.side === side ? dur(run.min) : side && !active && N.side === side ? "als Nächstes" : "";
+    return `<button class="${cls}" data-key="${code}" style="--k:${col}" aria-label="${name}"><span class="c" style="${style}">${ch}</span><span class="n">${name}</span><span class="s">${sub}</span></button>`;
+  };
+  const how = chars.ctrl ? (lampCanApp() ? "wie die Tasten an der Lampe" : "Lampe hat alte Firmware – wird nur in der App erfasst")
+    : "nicht verbunden – wird beim nächsten Verbinden an die Lampe übertragen";
+  return `<div class="card"><div class="keys">${KEYS.map(btn).join("")}</div><p class="small muted" style="margin:8px 0 0;text-align:center">${how}</p></div>`;
+}
+function fx(code, kind) { keyFx[code] = { kind, t: Date.now() }; setTimeout(softRender, kind === "flash" ? 1550 : 520); }
+async function pressKey(code) {
+  const now = Date.now(), lp = lastPress[code], inCancel = lp && now - lp.t < CANCEL_MS;
+  if (lampCanApp()) {   // verbunden: Lampe fuehrt die Tastenlogik aus, die App gleicht danach ab
+    if (code >= 3) fx(code, inCancel ? "blink" : "flash"); else if (inCancel) fx(code, "blink");
+    lastPress[code] = inCancel ? null : { t: now };
+    render();
+    try { await gatt(() => chars.ctrl.writeValue(new Uint8Array([0x04, code]))); } catch (e) { toast("Senden fehlgeschlagen: " + e.message, 4000); }
+    setTimeout(sync, 400);
+    return;
+  }
+  // ohne Verbindung: gleiche Logik wie in der Lampe, Eintraege werden spaeter uebertragen
+  const ts = nowS();
+  if (code >= 3) {
+    const type = code === 3 ? T.STUHL : T.URIN;
+    if (inCancel && lp.id && db.events[lp.id]) { delEvents([lp.id]); lastPress[code] = null; fx(code, "blink"); }
+    else { lastPress[code] = { t: now, id: addEvent(type, ts) }; fx(code, "flash"); }
+  } else {
+    const side = code, run = analyse().sessions.find(s => s.open);
+    const runCancel = run && lastPress[run.side] && lastPress[run.side].id === run.id && now - lastPress[run.side].t < CANCEL_MS;
+    if (run && run.side === side) {
+      if (runCancel) { delEvents([run.id]); fx(side, "blink"); } else addEvent(side === 1 ? T.L_END : T.R_END, ts);
+      lastPress[side] = null;
+    } else {
+      if (run) { if (runCancel) delEvents([run.id]); else addEvent(run.side === 1 ? T.L_END : T.R_END, ts); lastPress[run.side] = null; }
+      lastPress[side] = { t: now, id: addEvent(side === 1 ? T.L_START : T.R_START, ts) };
+    }
+  }
+  save(); render();
+}
 function viewHeute(A) {
   const N = nextSide(A), d0 = dayStart(nowS());
   const lastMeal = A.meals[A.meals.length - 1];
@@ -546,6 +640,7 @@ function viewHeute(A) {
   else nx = `<div class="muted">Noch keine Stillzeit erfasst.</div>`;
   const lastStuhl = [...A.diapers].reverse().find(e => e.type === T.STUHL), lastUrin = [...A.diapers].reverse().find(e => e.type === T.URIN);
   return `
+  ${keysCard(A, N)}
   <div class="card"><h2>Nächste Seite</h2>${nx}</div>
   <div class="card"><h2>Letzte Mahlzeit</h2>${lastMeal ? `<div>${hm(lastMeal.start)} Uhr · ${dur(lastMeal.min)} <span class="muted">(${ago(lastMeal.start)})</span></div>
     <div class="small muted" style="margin-top:4px">${lastMeal.parts.map(p => `<span class="dot" style="background:${sideColor(p.side)}"></span>${sideName(p.side)} ${dur(p.min)}${p.auto ? " (auto)" : ""}`).join(" &nbsp; ")}</div>` : `<span class="muted">–</span>`}</div>
@@ -576,10 +671,11 @@ function nightCard(A) {
 }
 function localInput(ts) { const d = new Date(ts * 1000); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
 let vItems = [];   // Eintraege der Verlaufsliste (fuer das Antippen)
-const isEdited = ids => ids.some(id => db.events[id] && (db.events[id].edited || db.events[id].src === "manuell"));
+const isEdited = ids => ids.some(id => db.events[id] && db.events[id].edited);
 function viewVerlauf(A) {
   const items = [];
-  const badges = (ids, extra) => (extra || "") + (isEdited(ids) ? '<span class="badge">bearbeitet</span>' : "");
+  const badges = (ids, extra) => (extra || "") + (ids.some(id => db.events[id] && db.events[id].queued) ? '<span class="badge">noch nicht in der Lampe</span>' : ids.some(id => db.events[id] && db.events[id].src === "manuell") ? '<span class="badge">nur in dieser App</span>' : "")
+    + (ids.some(id => db.events[id] && (db.events[id].flags & F.APP)) ? '<span class="badge">per App</span>' : "") + (isEdited(ids) ? '<span class="badge">bearbeitet</span>' : "");
   for (const s of A.sessions) { const ids = [s.id, s.endId].filter(Boolean);
     items.push({ kind: "ses", ts: s.start, side: s.side, start: s.start, end: s.end, running: !s.end, ids, startId: s.id, endId: s.endId,
       html: `<span class="dot" style="background:${sideColor(s.side)}"></span>${sideName(s.side)} · ${s.end ? dur(s.min) : "läuft"}${badges(ids, s.auto ? '<span class="badge">auto beendet</span>' : "")}` }); }
@@ -690,6 +786,7 @@ function bind() {
   const on = (sel, ev, fn) => { const el = $(sel); if (el) el.addEventListener(ev, fn); };
   document.querySelectorAll("[data-i]").forEach(el => el.onclick = () => editSheet(vItems[+el.dataset.i]));
   document.querySelectorAll("[data-new]").forEach(b => b.onclick = () => editSheet(null));
+  document.querySelectorAll("[data-key]").forEach(b => b.onclick = () => pressKey(+b.dataset.key));
   document.querySelectorAll("[data-restore]").forEach(b => b.onclick = () => { for (const id of b.dataset.restore.split(",")) if (db.events[id]) db.events[id].hidden = false; save(); render(); });
   // Zeitstrahl: Zoom-Stufen, Verschieben per Knopf oder Wischen
   document.querySelectorAll("[data-tlz]").forEach(b => b.onclick = () => { const [k, w] = b.dataset.tlz.split(":"); tlZoom(k, +w); });
@@ -783,7 +880,7 @@ function updEvent(id, patch) {
   Object.assign(e, patch);
 }
 let mSeq = 0;
-function addEvent(type, ts) { const id = "M" + Date.now() + "_" + (mSeq++); db.events[id] = { id, ts, type, flags: 0, src: "manuell", hidden: false }; return id; }
+function addEvent(type, ts) { const id = "M" + Date.now() + "_" + (mSeq++); db.events[id] = { id, ts, type, flags: 0, src: "manuell", hidden: false, queued: true }; return id; }
 // Loeschen: Lampen-Ereignisse nur ausblenden (sonst kaemen sie beim Abgleich zurueck), eigene wirklich entfernen
 function delEvents(ids) { for (const id of ids) { const e = db.events[id]; if (!e) continue; if (e.src === "lampe") e.hidden = true; else delete db.events[id]; } }
 
