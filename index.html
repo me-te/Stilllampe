@@ -103,7 +103,17 @@ table.tv td:first-child, table.tv th:first-child { text-align: left; }
 <div id="toast"></div>
 
 <script>
+// Fehler sichtbar machen (hilft bei Browsern wie Bluefy ohne Konsole)
+window.onerror = function (msg, src, line) {
+  var d = document.getElementById("jserr");
+  if (!d) { d = document.createElement("div"); d.id = "jserr"; d.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:99;background:#b00020;color:#fff;font:13px monospace;padding:8px;white-space:pre-wrap";
+    (document.body || document.documentElement).appendChild(d); }
+  d.textContent += "Fehler: " + msg + " (Zeile " + line + ")\n" + navigator.userAgent + "\n";
+};
+</script>
+<script>
 "use strict";
+function nv(a, b) { return a === undefined || a === null ? b : a; }
 // ======================================================================
 //  Protokoll (muss zur Firmware passen, siehe README Abschnitt BLE)
 // ======================================================================
@@ -179,7 +189,7 @@ function analyse() {
   }
   // offene Phasen: nur die juengste darf laufen, aeltere ohne Ende werden verworfen
   for (const s of sessions) if (s.open && s !== sessions[sessions.length - 1]) s.drop = true;
-  const ses = sessions.filter(s => !s.drop).map(s => ({ ...s, endEff: s.end ?? nowS(), min: ((s.end ?? nowS()) - s.start) / 60 }));
+  const ses = sessions.filter(s => !s.drop).map(s => ({ ...s, endEff: nv(s.end, nowS()), min: ((nv(s.end, nowS())) - s.start) / 60 }));
   // Mahlzeiten
   const meals = [];
   for (const s of ses) {
@@ -208,7 +218,7 @@ function analyse() {
 // Nacht, die am Morgen von 'dayTs' endet: nightFrom Uhr am Vortag bis nightTo Uhr
 function nightStats(A, dayTs) {
   const s = db.settings, d0 = dayStart(dayTs);
-  const from = d0 - 86400 + (s.nightFrom ?? 20) * 3600, to = Math.min(d0 + (s.nightTo ?? 8) * 3600, nowS());
+  const from = d0 - 86400 + (nv(s.nightFrom, 20)) * 3600, to = Math.min(d0 + (nv(s.nightTo, 8)) * 3600, nowS());
   if (to <= from) return null;
   const w = A.wakes.filter(x => x.end > from && x.start < to).map(x => ({ start: Math.max(x.start, from), end: Math.min(x.end, to) }));
   const pauses = []; for (let i = 1; i < w.length; i++) pauses.push((w[i].start - w[i - 1].end) / 60);
@@ -324,7 +334,7 @@ async function writeSettings() {
   const s = db.settings;
   const b = new DataView(new ArrayBuffer(6));
   b.setUint8(0, s.autoEnd); b.setUint8(1, s.maxPct);
-  const lat = s.lat ?? s.lampLat ?? 51, lon = s.lon ?? s.lampLon ?? 10;
+  const lat = nv(s.lat, nv(s.lampLat, 51)), lon = nv(s.lon, nv(s.lampLon, 10));
   b.setInt16(2, Math.round(lat * 100), true); b.setInt16(4, Math.round(lon * 100), true);
   await chars.sett.writeValue(b.buffer);
 }
@@ -473,8 +483,8 @@ function viewHeute(A) {
 function nightCard(A) {
   const n = nightStats(A, nowS()), s = db.settings;
   if (!n) return "";
-  const running = nowS() < dayStart(nowS()) + (s.nightTo ?? 8) * 3600;
-  return `<div class="card"><h2>${running ? "Diese" : "Letzte"} Nacht (${s.nightFrom ?? 20}–${s.nightTo ?? 8} Uhr)</h2><div class="grid4">
+  const running = nowS() < dayStart(nowS()) + (nv(s.nightTo, 8)) * 3600;
+  return `<div class="card"><h2>${running ? "Diese" : "Letzte"} Nacht (${nv(s.nightFrom, 20)}–${nv(s.nightTo, 8)} Uhr)</h2><div class="grid4">
     <div class="tile"><div class="v">${n.count}</div><div class="l">× Licht an</div></div>
     <div class="tile"><div class="v">${dur(n.lightMin)}</div><div class="l">Licht an gesamt</div></div>
     <div class="tile"><div class="v">${n.maxPause == null ? "–" : dur(n.maxPause)}</div><div class="l">längste Pause</div></div>
@@ -543,7 +553,7 @@ function viewStatistik(A) {
   <div class="card"><h2>Ø Abstand zwischen Mahlzeiten (h)</h2>${lineChart(per.map(p => ({ label: p.label, tip: p.tip, v: p.avgGap == null ? null : Math.round(p.avgGap * 10) / 10 })), { unit: " h" })}</div>
   <div class="card"><h2>Windeln pro Tag</h2>${legend([["Urin", "var(--urin)"], ["Stuhl", "var(--stuhl)"]])}
     ${barChart(per.map(p => ({ label: p.label, tip: p.tip, parts: [{ v: p.urin, color: "var(--urin)", name: "Urin" }, { v: p.stuhl, color: "var(--stuhl)", name: "Stuhl" }] })))}</div>
-  <div class="card"><h2>Nächte (${db.settings.nightFrom ?? 20}–${db.settings.nightTo ?? 8} Uhr, ${nights.length} mit Daten)</h2><div class="grid4">
+  <div class="card"><h2>Nächte (${db.settingnv(s.nightFrom, 20)}–${db.settingnv(s.nightTo, 8)} Uhr, ${nights.length} mit Daten)</h2><div class="grid4">
     <div class="tile"><div class="v">${f1(navg(n => n.count))}</div><div class="l">× Licht an pro Nacht</div></div>
     <div class="tile"><div class="v">${navg(n => n.lightMin) == null ? "–" : dur(navg(n => n.lightMin))}</div><div class="l">Licht an gesamt</div></div>
     <div class="tile"><div class="v">${navg(n => n.maxPause) == null ? "–" : dur(navg(n => n.maxPause))}</div><div class="l">Ø längste Pause</div></div>
@@ -563,12 +573,12 @@ function viewEinstellungen() {
     <div class="grid2">
       <label class="f"><span>Seite automatisch beenden nach (min)</span><input id="setAuto" type="number" min="5" max="240" value="${s.autoEnd}"></label>
       <label class="f"><span>Maximale Helligkeit (%)</span><input id="setMax" type="number" min="10" max="100" value="${s.maxPct}"></label>
-      <label class="f"><span>Breitengrad (für Sonnenauf-/untergang)</span><input id="setLat" type="number" step="0.01" value="${s.lat ?? ""}" placeholder="${s.lampLat ?? 51}"></label>
-      <label class="f"><span>Längengrad</span><input id="setLon" type="number" step="0.01" value="${s.lon ?? ""}" placeholder="${s.lampLon ?? 10}"></label>
+      <label class="f"><span>Breitengrad (für Sonnenauf-/untergang)</span><input id="setLat" type="number" step="0.01" value="${nv(s.lat, "")}" placeholder="${nv(s.lampLat, 51)}"></label>
+      <label class="f"><span>Längengrad</span><input id="setLon" type="number" step="0.01" value="${nv(s.lon, "")}" placeholder="${nv(s.lampLon, 10)}"></label>
     </div>
     <div class="row"><button id="btnGeo">Standort vom Handy</button><button id="btnSend" class="primary" ${con ? "" : "disabled"}>An Lampe senden</button><button id="btnClock" ${con ? "" : "disabled"}>Uhr stellen</button></div>
-    <div class="grid2"><label class="f"><span>Nacht von (Uhr, für die Schlaf-Auswertung)</span><input id="setNf" type="number" min="12" max="23" value="${s.nightFrom ?? 20}"></label>
-      <label class="f"><span>Nacht bis (Uhr)</span><input id="setNt" type="number" min="0" max="12" value="${s.nightTo ?? 8}"></label></div>
+    <div class="grid2"><label class="f"><span>Nacht von (Uhr, für die Schlaf-Auswertung)</span><input id="setNf" type="number" min="12" max="23" value="${nv(s.nightFrom, 20)}"></label>
+      <label class="f"><span>Nacht bis (Uhr)</span><input id="setNt" type="number" min="0" max="12" value="${nv(s.nightTo, 8)}"></label></div>
     <p class="small muted">Der Standort wird auf 0,01° gerundet (ca. 1 km) und nur an die Lampe übertragen. Die Uhr wird bei jedem Verbinden automatisch gestellt.</p>
   </div>
   <div class="card"><h2>Daten</h2>
@@ -649,7 +659,7 @@ function applyTheme() {
   document.documentElement.dataset.theme = t;
   document.querySelector('meta[name="theme-color"]').content = t === "light" ? "#f6f1ea" : "#16130f";
 }
-matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { applyTheme(); render(); });
+{ const mq = matchMedia("(prefers-color-scheme: light)"), f = () => { applyTheme(); render(); }; if (mq.addEventListener) mq.addEventListener("change", f); else if (mq.addListener) mq.addListener(f); }
 
 // ======================================================================
 //  Demo-Daten (deterministisch, damit Diagramme reproduzierbar sind)
