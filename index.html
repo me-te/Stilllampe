@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16130f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Still-Lampe">
+<title>Still-Lampe</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #16130f; --surface-1: #211d18; --surface-2: #2b261f; --line: #3a342b;
+  --text-primary: #efe9e1; --text-secondary: #a39a8e; --accent: #e0b878;
+  --links: #338ced; --rechts: #e76624; --stuhl: #00a888; --urin: #d28e05; --licht: #9887ef;
+  --warn: #eb6263; --ok: #0aac23;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f1ea; --surface-1: #ffffff; --surface-2: #f0ebe3; --line: #e2dbd0;
+  --text-primary: #191919; --text-secondary: #666666; --accent: #8a5a1c;
+  --links: #257de0; --rechts: #f47230; --stuhl: #00b894; --urin: #f2a600; --licht: #6a4ce2;
+  --warn: #ec4647; --ok: #008a17;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text-primary);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+header { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: calc(env(safe-area-inset-top) + 10px) 16px 8px;
+  display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 17px; margin: 0; flex: 1; font-weight: 600; }
+.pill { font-size: 12px; color: var(--text-secondary); border: 1px solid var(--line); border-radius: 99px; padding: 3px 9px; white-space: nowrap; }
+.pill.on { color: var(--ok); border-color: var(--ok); }
+button { font: inherit; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: 10px; padding: 9px 14px; cursor: pointer; }
+button.primary { background: var(--accent); color: #1b1408; border-color: var(--accent); font-weight: 600; }
+button.danger { color: var(--warn); }
+button:disabled { opacity: .5; }
+main { padding: 12px 14px calc(env(safe-area-inset-bottom) + 84px); max-width: 860px; margin: 0 auto; }
+nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display: flex; background: var(--surface-1);
+  border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+nav button { flex: 1; border: 0; border-radius: 0; background: none; padding: 12px 4px; color: var(--text-secondary); font-size: 13px; }
+nav button.act { color: var(--accent); font-weight: 600; }
+.card { background: var(--surface-1); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+.card h2 { font-size: 14px; margin: 0 0 10px; color: var(--text-secondary); font-weight: 600; }
+.muted { color: var(--text-secondary); }
+.small { font-size: 12px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 520px) { .grid4 { grid-template-columns: 1fr 1fr; } }
+.tile { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; }
+.tile .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tile .l { font-size: 12px; color: var(--text-secondary); }
+.next { display: flex; align-items: center; gap: 16px; }
+.next .side { font-size: 40px; font-weight: 700; line-height: 1; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; margin-right: 6px; }
+.list .day { margin: 14px 2px 6px; font-weight: 600; color: var(--text-secondary); font-size: 13px; }
+.item { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+.item .t { width: 48px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.item .what { flex: 1; }
+.item.off { opacity: .45; text-decoration: line-through; }
+.item button { padding: 4px 9px; font-size: 12px; }
+.badge { font-size: 11px; border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; color: var(--text-secondary); margin-left: 6px; }
+label.f { display: block; margin: 8px 0; }
+label.f span { display: block; font-size: 12px; color: var(--text-secondary); margin-bottom: 3px; }
+input, select { font: inherit; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; width: 100%; }
+input[type=checkbox] { width: auto; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 6px 12px; background: none; color: var(--text-secondary); }
+.seg button.act { background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin: 6px 0 2px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+svg text { fill: var(--text-secondary); font-size: 11px; font-family: inherit; }
+svg .grid { stroke: var(--line); stroke-width: 1; }
+svg .hit { fill: transparent; cursor: default; }
+#tip { position: fixed; pointer-events: none; z-index: 20; background: var(--surface-2); border: 1px solid var(--line); color: var(--text-primary);
+  border-radius: 8px; padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.35); display: none; max-width: 240px; }
+#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 70px); z-index: 30;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; display: none; max-width: 90vw; }
+.demo-banner { background: var(--surface-2); border: 1px dashed var(--accent); color: var(--accent); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 13px; }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+table.tv { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+table.tv td, table.tv th { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: right; }
+table.tv td:first-child, table.tv th:first-child { text-align: left; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Still-Lampe</h1>
+  <span id="batt" class="pill" hidden></span>
+  <span id="conn" class="pill">nicht verbunden</span>
+  <button id="btnSync" class="primary">Verbinden</button>
+</header>
+<main id="main"></main>
+<nav>
+  <button data-tab="heute" class="act">Heute</button>
+  <button data-tab="verlauf">Verlauf</button>
+  <button data-tab="statistik">Statistik</button>
+  <button data-tab="einstellungen">Einstellungen</button>
+</nav>
+<div id="tip"></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+// ======================================================================
+//  Protokoll (muss zur Firmware passen, siehe README Abschnitt BLE)
+// ======================================================================
+const UUID = s => `7d1a000${s}-5f0c-4b8e-9b2a-3c6e5a1d0b01`;
+const SVC = UUID(1), CH_TIME = UUID(2), CH_STAT = UUID(3), CH_CTRL = UUID(4), CH_DATA = UUID(5), CH_SETT = UUID(6);
+const T = { STUHL: 1, URIN: 2, L_START: 3, L_END: 4, R_START: 5, R_END: 6, SYSTEM: 8, LIGHT_ON: 9, LIGHT_OFF: 10 };
+const WAKE_MERGE_MIN = 3;        // Lichtphasen mit kuerzerer Pause zaehlen als ein Aufwachen
+const F = { UNSURE: 1, AUTO: 2, CANCEL: 4 };
+const MEAL_GAP_MIN = 15;         // Seiten mit weniger Pause gelten als eine Mahlzeit
+const RESYNC_BACK = 30;          // so viele Ereignisse werden zur Sicherheit erneut geholt (Storno-Markierungen)
+
+// ======================================================================
+//  Speicher (localStorage)
+// ======================================================================
+const LS = "stilllampe.v1";
+let db = load();
+function load() {
+  try { const d = JSON.parse(localStorage.getItem(LS)); if (d && d.events) return d; } catch (e) {}
+  return { events: {}, lastSeq: 0, lastSync: 0, settings: { autoEnd: 60, maxPct: 80, lat: null, lon: null, nightFrom: 20, nightTo: 8 }, theme: "auto", demo: false };
+}
+function save() { localStorage.setItem(LS, JSON.stringify(db)); }
+
+// ======================================================================
+//  Hilfen
+// ======================================================================
+const $ = s => document.querySelector(s);
+const h = (s) => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pad = n => String(n).padStart(2, "0");
+const hm = ts => { const d = new Date(ts * 1000); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+const dayKey = ts => { const d = new Date(ts * 1000); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+const dayStart = ts => { const d = new Date(ts * 1000); d.setHours(0, 0, 0, 0); return d.getTime() / 1000; };
+const nowS = () => Math.floor(Date.now() / 1000);
+const WD = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+function dayLabel(key) {
+  const today = dayKey(nowS()), y = dayKey(nowS() - 86400);
+  if (key === today) return "Heute"; if (key === y) return "Gestern";
+  const [Y, M, D] = key.split("-").map(Number); const d = new Date(Y, M - 1, D);
+  return WD[d.getDay()] + ", " + D + "." + M + ".";
+}
+function dur(min) { min = Math.round(min); if (min < 60) return min + " min"; return Math.floor(min / 60) + " h " + pad(min % 60) + " min"; }
+function ago(ts) { const m = (nowS() - ts) / 60; if (m < 1) return "gerade eben"; if (m < 60) return "vor " + Math.round(m) + " min"; return "vor " + dur(m); }
+function toast(msg, ms = 2600) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", ms); }
+function crc16(bytes) {
+  let c = 0xFFFF;
+  for (const b of bytes) { c ^= b << 8; for (let i = 0; i < 8; i++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; }
+  return c;
+}
+const sideName = s => s === 1 ? "Links" : "Rechts";
+const sideColor = s => s === 1 ? "var(--links)" : "var(--rechts)";
+
+// ======================================================================
+//  Auswertung: Ereignisse -> Stillphasen, Mahlzeiten, Windeln
+// ======================================================================
+function activeEvents() {
+  return Object.values(db.events).filter(e => !(e.flags & F.CANCEL) && !e.hidden && e.type !== T.SYSTEM && e.ts > 1e9)
+    .sort((a, b) => a.ts - b.ts || (a.seq || 0) - (b.seq || 0));
+}
+let liveSide = 0;   // aktive Seite laut Lampe (Status)
+function analyse() {
+  const ev = activeEvents();
+  const sessions = [], diapers = [], open = {};
+  for (const e of ev) {
+    if (e.type === T.STUHL || e.type === T.URIN) diapers.push(e);
+    else if (e.type === T.L_START || e.type === T.R_START) {
+      const s = e.type === T.L_START ? 1 : 2;
+      for (const k of [1, 2]) if (open[k]) { open[k].end = e.ts; open[k].open = false; open[k] = null; }   // Sicherheitsnetz
+      const ses = { side: s, start: e.ts, end: null, auto: false, open: true, id: e.id };
+      sessions.push(ses); open[s] = ses;
+    } else if (e.type === T.L_END || e.type === T.R_END) {
+      const s = e.type === T.L_END ? 1 : 2;
+      if (open[s]) { open[s].end = e.ts; open[s].auto = !!(e.flags & F.AUTO); open[s].open = false; open[s].endId = e.id; open[s] = null; }
+    }
+  }
+  // offene Phasen: nur die juengste darf laufen, aeltere ohne Ende werden verworfen
+  for (const s of sessions) if (s.open && s !== sessions[sessions.length - 1]) s.drop = true;
+  const ses = sessions.filter(s => !s.drop).map(s => ({ ...s, endEff: s.end ?? nowS(), min: ((s.end ?? nowS()) - s.start) / 60 }));
+  // Mahlzeiten
+  const meals = [];
+  for (const s of ses) {
+    const m = meals[meals.length - 1];
+    if (m && s.start - m.end <= MEAL_GAP_MIN * 60) { m.parts.push(s); m.end = Math.max(m.end, s.endEff); }
+    else meals.push({ start: s.start, end: s.endEff, parts: [s] });
+  }
+  for (const m of meals) { m.min = m.parts.reduce((a, p) => a + p.min, 0); m.L = m.parts.filter(p => p.side === 1).reduce((a, p) => a + p.min, 0); m.R = m.min - m.L; }
+  // Lichtphasen (Hauptlicht an -> aus); ein Neustart der Lampe schliesst eine offene Phase
+  const lights = []; let lo = null;
+  const lev = Object.values(db.events).filter(e => !e.hidden && e.ts > 1e9 && (e.type === T.LIGHT_ON || e.type === T.LIGHT_OFF || e.type === T.SYSTEM))
+    .sort((a, b) => a.ts - b.ts || (a.seq || 0) - (b.seq || 0));
+  for (const e of lev) {
+    if (e.type === T.LIGHT_ON) { if (lo) lo.end = e.ts; lo = { start: e.ts, end: null, id: e.id }; lights.push(lo); }
+    else if (lo) { lo.end = e.ts; if (e.type === T.LIGHT_OFF) lo.endId = e.id; lo = null; }
+  }
+  if (lo) { const on = lampStatus ? !!(lampStatus.flags & 8) : nowS() - lo.start < 6 * 3600; if (on) { lo.end = nowS(); lo.running = true; } else lights.pop(); }
+  // Aufwachphasen: Lichtphasen mit weniger als WAKE_MERGE_MIN Pause zusammengefasst
+  const wakes = [];
+  for (const l of lights) {
+    const w = wakes[wakes.length - 1];
+    if (w && l.start - w.end <= WAKE_MERGE_MIN * 60) w.end = Math.max(w.end, l.end); else wakes.push({ start: l.start, end: l.end });
+  }
+  return { sessions: ses, meals, diapers, lights, wakes };
+}
+// Nacht, die am Morgen von 'dayTs' endet: nightFrom Uhr am Vortag bis nightTo Uhr
+function nightStats(A, dayTs) {
+  const s = db.settings, d0 = dayStart(dayTs);
+  const from = d0 - 86400 + (s.nightFrom ?? 20) * 3600, to = Math.min(d0 + (s.nightTo ?? 8) * 3600, nowS());
+  if (to <= from) return null;
+  const w = A.wakes.filter(x => x.end > from && x.start < to).map(x => ({ start: Math.max(x.start, from), end: Math.min(x.end, to) }));
+  const pauses = []; for (let i = 1; i < w.length; i++) pauses.push((w[i].start - w[i - 1].end) / 60);
+  return { from, to, count: w.length, lightMin: w.reduce((a, x) => a + (x.end - x.start) / 60, 0),
+    maxPause: pauses.length ? Math.max(...pauses) : null, avgPause: pauses.length ? pauses.reduce((a, b) => a + b, 0) / pauses.length : null };
+}
+function nextSide(A) {
+  const run = A.sessions.find(s => s.open);
+  if (run) return { side: run.side, running: run };
+  const last = A.sessions[A.sessions.length - 1];
+  if (!last) return { side: 0 };
+  // Beide Seiten in der letzten Mahlzeit -> die zuletzt gegebene ist nicht leer und kommt wieder zuerst.
+  // Nur eine Seite -> die andere.
+  const meal = A.meals[A.meals.length - 1], both = meal && new Set(meal.parts.map(p => p.side)).size > 1;
+  return { side: both ? last.side : (last.side === 1 ? 2 : 1), last, both };
+}
+
+// ======================================================================
+//  Bluetooth
+// ======================================================================
+let dev = null, chars = {}, syncing = false, rx = [], rxDone = null;
+async function connect() {
+  if (!navigator.bluetooth) {
+    toast("Dieser Browser kann kein Bluetooth. Android: Chrome. iPhone: App „Bluefy“.", 5000); return;
+  }
+  try {
+    if (!dev) {
+      dev = await navigator.bluetooth.requestDevice({ filters: [{ name: "StillLampe" }, { services: [SVC] }], optionalServices: [SVC] });
+      dev.addEventListener("gattserverdisconnected", () => { chars = {}; setConn(false); });
+    }
+    setConn(null);
+    const srv = await dev.gatt.connect();
+    const svc = await srv.getPrimaryService(SVC);
+    for (const [k, u] of Object.entries({ time: CH_TIME, stat: CH_STAT, ctrl: CH_CTRL, data: CH_DATA, sett: CH_SETT })) chars[k] = await svc.getCharacteristic(u);
+    await chars.data.startNotifications();
+    chars.data.addEventListener("characteristicvaluechanged", onData);
+    await chars.stat.startNotifications();
+    chars.stat.addEventListener("characteristicvaluechanged", e => onStatus(e.target.value));
+    setConn(true);
+    await setClock();
+    try { onSettings(await chars.sett.readValue()); } catch (e) {}
+    onStatus(await chars.stat.readValue());
+    await sync();
+  } catch (e) {
+    console.error(e); setConn(false);
+    if (e.name !== "NotFoundError") toast("Verbindung fehlgeschlagen: " + e.message, 5000);
+  }
+}
+function setConn(on) {
+  const c = $("#conn"), b = $("#btnSync");
+  if (on === null) { c.textContent = "verbinde …"; c.className = "pill"; return; }
+  c.textContent = on ? "verbunden" : "nicht verbunden"; c.className = "pill" + (on ? " on" : "");
+  b.textContent = on ? "Abgleichen" : "Verbinden";
+}
+async function setClock() {
+  const b = new DataView(new ArrayBuffer(4)); b.setUint32(0, nowS(), true);
+  await chars.time.writeValue(b.buffer);
+}
+let lampStatus = null;
+function onStatus(v) {
+  if (v.byteLength < 18) return;
+  lampStatus = { fw: v.getUint8(0), batt: v.getUint8(1), mv: v.getUint16(2, true), now: v.getUint32(4, true), flags: v.getUint8(8),
+    side: v.getUint8(9), count: v.getUint32(10, true), acked: v.getUint32(14, true) };
+  liveSide = lampStatus.side;
+  const b = $("#batt");
+  if (lampStatus.batt !== 255) { b.hidden = false; b.textContent = "Akku " + lampStatus.batt + " %"; }
+  if (lampStatus.count > db.lastSeq && !syncing && chars.ctrl) sync();   // neues Ereignis an der Lampe
+  if (tab !== "einstellungen") render();   // Formular nicht beim Tippen ueberschreiben
+}
+function onSettings(v) {
+  if (v.byteLength >= 2) { db.settings.autoEnd = v.getUint8(0); db.settings.maxPct = v.getUint8(1); }
+  if (v.byteLength >= 6) { db.settings.lampLat = v.getInt16(2, true) / 100; db.settings.lampLon = v.getInt16(4, true) / 100; }
+  save();
+}
+function onData(e) {
+  const v = e.target.value;
+  if (v.byteLength < 12) return;
+  const seq = v.getUint32(0, true), ts = v.getUint32(4, true), type = v.getUint8(8), flags = v.getUint8(9), crc = v.getUint16(10, true);
+  if (type === 0xFF && seq === 0) { rxDone && rxDone(ts); return; }
+  const bytes = new Uint8Array(v.buffer, v.byteOffset, 10);
+  rx.push({ seq, ts, type, flags, ok: crc16(bytes) === crc });
+}
+async function sync() {
+  if (!chars.ctrl || syncing) return;
+  syncing = true; $("#btnSync").disabled = true;
+  try {
+    rx = [];
+    const from = Math.max(1, db.lastSeq - RESYNC_BACK + 1);
+    const done = new Promise((res, rej) => { rxDone = res; setTimeout(() => rej(new Error("Zeitüberschreitung beim Abgleich")), 60000); });
+    const b = new DataView(new ArrayBuffer(5)); b.setUint8(0, 0x01); b.setUint32(1, from, true);
+    await chars.ctrl.writeValue(b.buffer);
+    const total = await done;
+    let n = 0, bad = 0;
+    for (const r of rx) {
+      if (!r.ok) { bad++; continue; }
+      const id = "L" + r.seq, old = db.events[id];
+      if (!old) n++;
+      db.events[id] = { id, seq: r.seq, ts: r.ts, type: r.type, flags: r.flags, src: "lampe", hidden: old ? old.hidden : false };
+      db.lastSeq = Math.max(db.lastSeq, r.seq);
+    }
+    if (total < db.lastSeq) {   // Lampenspeicher wurde geloescht -> neu zaehlen, alte Daten behalten
+      for (const k of Object.keys(db.events)) if (k.startsWith("L")) { db.events["A" + db.lastSync + "_" + k] = { ...db.events[k], id: "A" + db.lastSync + "_" + k }; delete db.events[k]; }
+      db.lastSeq = 0; save(); syncing = false; return sync();
+    }
+    db.lastSync = nowS(); save();
+    const a = new DataView(new ArrayBuffer(5)); a.setUint8(0, 0x02); a.setUint32(1, db.lastSeq, true);
+    await chars.ctrl.writeValue(a.buffer);
+    if (n || bad) toast(n + " neue Einträge" + (bad ? ", " + bad + " fehlerhaft verworfen" : ""));
+  } catch (e) { console.error(e); toast(e.message, 4000); }
+  syncing = false; $("#btnSync").disabled = false; render();
+}
+async function writeSettings() {
+  const s = db.settings;
+  const b = new DataView(new ArrayBuffer(6));
+  b.setUint8(0, s.autoEnd); b.setUint8(1, s.maxPct);
+  const lat = s.lat ?? s.lampLat ?? 51, lon = s.lon ?? s.lampLon ?? 10;
+  b.setInt16(2, Math.round(lat * 100), true); b.setInt16(4, Math.round(lon * 100), true);
+  await chars.sett.writeValue(b.buffer);
+}
+
+// ======================================================================
+//  Diagramme (SVG, ohne Bibliotheken)
+// ======================================================================
+const tip = $("#tip");
+document.addEventListener("pointermove", e => {
+  const t = e.target.closest && e.target.closest("[data-tip]");
+  if (!t) { tip.style.display = "none"; return; }
+  tip.innerHTML = t.getAttribute("data-tip"); tip.style.display = "block";
+  const w = tip.offsetWidth, x = Math.min(e.clientX + 12, innerWidth - w - 8);
+  tip.style.left = x + "px"; tip.style.top = (e.clientY - tip.offsetHeight - 12) + "px";
+});
+document.addEventListener("pointerdown", e => { if (!e.target.closest("[data-tip]")) tip.style.display = "none"; });
+
+function niceMax(v) { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p; return 10 * p; }
+// Achse: gerade Schritte (1, 2, 2,5, 5 ...), hoechstens ~5 Linien
+function axis(maxV) { const step = niceMax(Math.max(maxV, 1e-9) / 4), top = Math.max(step, Math.ceil(maxV / step - 1e-9) * step); const ticks = []; for (let v = 0; v <= top + 1e-9; v += step) ticks.push(+v.toFixed(2)); return { top, ticks }; }
+let CW = 640;   // Diagrammbreite in px, wird beim Rendern an den Bildschirm angepasst
+// gestapeltes Saeulendiagramm: days = [{label, tip, parts:[{v, color, name}]}]
+function barChart(days, { unit = "", height = 170 } = {}) {
+  const W = CW, H = height, L = 30, B = 22, Tp = 8, n = days.length;
+  const ax = axis(Math.max(1, ...days.map(d => d.parts.reduce((a, p) => a + p.v, 0)))), max = ax.top;
+  const bw = (W - L - 4) / n, barW = Math.min(26, bw * 0.62);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block">`;
+  for (const t of ax.ticks) { const y = Tp + (H - B - Tp) * (1 - t / max); s += `<line class="grid" x1="${L}" x2="${W}" y1="${y}" y2="${y}"/><text x="${L - 5}" y="${y + 4}" text-anchor="end">${fmtV(t)}</text>`; }
+  days.forEach((d, i) => {
+    const cx = L + bw * (i + 0.5); let y0 = H - B;
+    const tot = d.parts.reduce((a, p) => a + p.v, 0);
+    const segs = d.parts.filter(p => p.v > 0);
+    segs.forEach((p, j) => {
+      const hgt = (H - B - Tp) * p.v / max, y = y0 - hgt, top = j === segs.length - 1;
+      const gap = j > 0 ? 2 : 0;
+      s += top ? `<path d="${roundTop(cx - barW / 2, y, barW, hgt - gap, 4)}" fill="${p.color}"/>`
+               : `<rect x="${cx - barW / 2}" y="${y}" width="${barW}" height="${Math.max(0, hgt - gap)}" fill="${p.color}"/>`;
+      y0 = y;
+    });
+    const tipTxt = `<b>${h(d.tip || d.label)}</b><br>` + d.parts.map(p => `<span class="dot" style="background:${p.color}"></span>${h(p.name)}: ${fmtV(p.v)}${unit}`).join("<br>") + (d.parts.length > 1 ? `<br>Summe: ${fmtV(tot)}${unit}` : "");
+    s += `<rect class="hit" x="${cx - bw / 2}" y="${Tp}" width="${bw}" height="${H - B - Tp}" data-tip="${h(tipTxt)}"/>`;
+    if (n <= 14 || i % Math.ceil(n / 10) === 0) s += `<text x="${cx}" y="${H - 6}" text-anchor="middle">${h(d.label)}</text>`;
+  });
+  return s + `<line x1="${L}" x2="${W}" y1="${H - B}" y2="${H - B}" stroke="var(--text-secondary)" stroke-width="1"/></svg>`;
+}
+const fmtV = v => (Math.round(v * 10) / 10).toLocaleString("de-DE");
+function roundTop(x, y, w, hh, r) { r = Math.min(r, w / 2, Math.max(0, hh)); return `M${x},${y + hh}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + hh}Z`; }
+// Liniendiagramm mit Punkten: pts = [{label, tip, v|null}]
+function lineChart(pts, { unit = "", color = "var(--accent)", height = 160 } = {}) {
+  const W = CW, H = height, L = 34, B = 22, Tp = 10, n = pts.length;
+  const vals = pts.map(p => p.v).filter(v => v != null);
+  const ax = axis(Math.max(1, ...vals)), max = ax.top;
+  const bw = (W - L - 4) / n, X = i => L + bw * (i + 0.5), Y = v => Tp + (H - B - Tp) * (1 - v / max);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block">`;
+  for (const t of ax.ticks) { const y = Y(t); s += `<line class="grid" x1="${L}" x2="${W}" y1="${y}" y2="${y}"/><text x="${L - 5}" y="${y + 4}" text-anchor="end">${fmtV(t)}</text>`; }
+  let d = "", pen = false;
+  pts.forEach((p, i) => { if (p.v == null) { pen = false; return; } d += (pen ? "L" : "M") + X(i) + "," + Y(p.v); pen = true; });
+  s += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  pts.forEach((p, i) => {
+    if (p.v != null) s += `<circle cx="${X(i)}" cy="${Y(p.v)}" r="4" fill="${color}" stroke="var(--surface-1)" stroke-width="2"/>`;
+    s += `<rect class="hit" x="${X(i) - bw / 2}" y="${Tp}" width="${bw}" height="${H - B - Tp}" data-tip="${h(`<b>${h(p.tip || p.label)}</b><br>${p.v == null ? "keine Daten" : fmtV(p.v) + unit}`)}"/>`;
+    if (n <= 14 || i % Math.ceil(n / 10) === 0) s += `<text x="${X(i)}" y="${H - 6}" text-anchor="middle">${h(p.label)}</text>`;
+  });
+  return s + `<line x1="${L}" x2="${W}" y1="${H - B}" y2="${H - B}" stroke="var(--text-secondary)" stroke-width="1"/></svg>`;
+}
+// Tagesrhythmus: eine Zeile pro Tag, 0-24 Uhr
+function timeline(dayStarts, A) {
+  const W = CW, L = 64, rowH = 28, Tp = 18, H = Tp + rowH * dayStarts.length + 4;
+  const X = sec => L + (W - L - 6) * sec / 86400;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block">`;
+  for (let hh = 0; hh <= 24; hh += (W < 480 ? 6 : 3)) s += `<line class="grid" x1="${X(hh * 3600)}" x2="${X(hh * 3600)}" y1="${Tp - 3}" y2="${H}"/><text x="${X(hh * 3600)}" y="${Tp - 6}" text-anchor="middle">${hh}</text>`;
+  dayStarts.forEach((d0, r) => {
+    const y = Tp + r * rowH + 4, d1 = d0 + 86400;
+    s += `<text x="0" y="${y + 11.5}">${h(dayLabel(dayKey(d0)))}</text>`;
+    for (const se of A.sessions) {
+      const a = Math.max(se.start, d0), b = Math.min(se.endEff, d1);
+      if (b <= a) continue;
+      const x = X(a - d0), w = Math.max(2.5, X(b - d0) - x);
+      s += `<rect x="${x}" y="${y}" width="${w}" height="14" rx="2" fill="${sideColor(se.side)}" data-tip="${h(`<b>${sideName(se.side)}</b> ${hm(se.start)}–${se.end ? hm(se.end) : "läuft"}<br>${dur(se.min)}${se.auto ? " (automatisch beendet)" : ""}`)}"/>`;
+    }
+    for (const l of A.lights) {
+      const a = Math.max(l.start, d0), b = Math.min(l.end, d1);
+      if (b <= a) continue;
+      const x = X(a - d0), w = Math.max(2, X(b - d0) - x);
+      s += `<rect x="${x}" y="${y + 16}" width="${w}" height="4" rx="1" fill="var(--licht)" data-tip="${h(`<b>Licht an</b> ${hm(l.start)}–${l.running ? "jetzt" : hm(l.end)}<br>${dur((l.end - l.start) / 60)}`)}"/>`;
+    }
+    for (const e of A.diapers) {
+      if (e.ts < d0 || e.ts >= d1) continue;
+      const st = e.type === T.STUHL;
+      s += `<circle cx="${X(e.ts - d0)}" cy="${y + 7}" r="4.5" fill="${st ? "var(--stuhl)" : "var(--urin)"}" stroke="var(--surface-1)" stroke-width="2" data-tip="${h(`<b>${st ? "Stuhl" : "Urin"}</b> ${hm(e.ts)}`)}"/>`;
+    }
+  });
+  return s + "</svg>";
+}
+const legend = items => `<div class="legend">${items.map(([n, c]) => `<span><i style="background:${c}"></i>${h(n)}</span>`).join("")}</div>`;
+
+// ======================================================================
+//  Ansichten
+// ======================================================================
+let tab = "heute", range = 7, showHidden = false;
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  tab = b.dataset.tab; document.querySelectorAll("nav button").forEach(x => x.classList.toggle("act", x === b)); render(); scrollTo(0, 0);
+});
+$("#btnSync").onclick = () => chars.ctrl ? sync() : connect();
+
+function render() {
+  const A = analyse();
+  const m = $("#main");
+  CW = Math.max(280, Math.min(820, m.clientWidth - 2 * 14 - 2 * 14 - 2));
+  const banner = db.demo ? `<div class="demo-banner">Demo-Modus: Beispieldaten. Unter Einstellungen wieder entfernen.</div>` : "";
+  if (tab === "heute") m.innerHTML = banner + viewHeute(A);
+  if (tab === "verlauf") m.innerHTML = banner + viewVerlauf(A);
+  if (tab === "statistik") m.innerHTML = banner + viewStatistik(A);
+  if (tab === "einstellungen") m.innerHTML = viewEinstellungen();
+  bind();
+}
+function viewHeute(A) {
+  const N = nextSide(A), d0 = dayStart(nowS());
+  const lastMeal = A.meals[A.meals.length - 1];
+  const todayMeals = A.meals.filter(x => x.start >= d0), todayD = A.diapers.filter(e => e.ts >= d0);
+  let nx;
+  if (N.running) nx = `<div class="next"><div class="side" style="color:${sideColor(N.side)}">${sideName(N.side)}</div><div>läuft seit ${hm(N.running.start)}<br><span class="muted">${dur(N.running.min)}</span></div></div>`;
+  else if (N.side) nx = `<div class="next"><div class="side" style="color:${sideColor(N.side)}">${sideName(N.side)}</div><div class="muted">ist als Nächstes dran<br>${N.both ? "zuletzt gegeben, nicht leer getrunken" : "zuletzt nur " + sideName(N.last.side)} · ${ago(N.last.endEff)}</div></div>`;
+  else nx = `<div class="muted">Noch keine Stillzeit erfasst.</div>`;
+  const lastStuhl = [...A.diapers].reverse().find(e => e.type === T.STUHL), lastUrin = [...A.diapers].reverse().find(e => e.type === T.URIN);
+  return `
+  <div class="card"><h2>Nächste Seite</h2>${nx}</div>
+  <div class="card"><h2>Letzte Mahlzeit</h2>${lastMeal ? `<div>${hm(lastMeal.start)} Uhr · ${dur(lastMeal.min)} <span class="muted">(${ago(lastMeal.start)})</span></div>
+    <div class="small muted" style="margin-top:4px">${lastMeal.parts.map(p => `<span class="dot" style="background:${sideColor(p.side)}"></span>${sideName(p.side)} ${dur(p.min)}${p.auto ? " (auto)" : ""}`).join(" &nbsp; ")}</div>` : `<span class="muted">–</span>`}</div>
+  <div class="card"><h2>Heute</h2><div class="grid4">
+    <div class="tile"><div class="v">${todayMeals.length}</div><div class="l">Mahlzeiten</div></div>
+    <div class="tile"><div class="v">${dur(todayMeals.reduce((a, x) => a + x.min, 0))}</div><div class="l">Stillzeit</div></div>
+    <div class="tile"><div class="v">${todayD.filter(e => e.type === T.URIN).length}</div><div class="l">Urin · zuletzt ${lastUrin ? hm(lastUrin.ts) : "–"}</div></div>
+    <div class="tile"><div class="v">${todayD.filter(e => e.type === T.STUHL).length}</div><div class="l">Stuhl · zuletzt ${lastStuhl ? hm(lastStuhl.ts) : "–"}</div></div>
+  </div></div>
+  ${nightCard(A)}
+  <div class="card"><h2>Letzte 24 Stunden</h2>${legend([["Links", "var(--links)"], ["Rechts", "var(--rechts)"], ["Urin", "var(--urin)"], ["Stuhl", "var(--stuhl)"], ["Licht an", "var(--licht)"]])}
+    ${timeline([dayStart(nowS() - 86400), d0], A)}</div>
+  <div class="card"><h2>Eintrag nachtragen</h2>
+    <div class="row"><select id="addType"><option value="L">Stillen links</option><option value="R">Stillen rechts</option><option value="U">Urin</option><option value="S">Stuhl</option></select></div>
+    <div class="grid2"><label class="f"><span>Zeitpunkt</span><input id="addTime" type="datetime-local" value="${localInput(nowS())}"></label>
+    <label class="f"><span>Dauer (min, nur Stillen)</span><input id="addDur" type="number" min="1" max="120" value="15"></label></div>
+    <button id="btnAdd">Hinzufügen</button></div>
+  <p class="small muted">Letzter Abgleich: ${db.lastSync ? new Date(db.lastSync * 1000).toLocaleString("de-DE") : "noch nie"}</p>`;
+}
+function nightCard(A) {
+  const n = nightStats(A, nowS()), s = db.settings;
+  if (!n) return "";
+  const running = nowS() < dayStart(nowS()) + (s.nightTo ?? 8) * 3600;
+  return `<div class="card"><h2>${running ? "Diese" : "Letzte"} Nacht (${s.nightFrom ?? 20}–${s.nightTo ?? 8} Uhr)</h2><div class="grid4">
+    <div class="tile"><div class="v">${n.count}</div><div class="l">× Licht an</div></div>
+    <div class="tile"><div class="v">${dur(n.lightMin)}</div><div class="l">Licht an gesamt</div></div>
+    <div class="tile"><div class="v">${n.maxPause == null ? "–" : dur(n.maxPause)}</div><div class="l">längste Pause</div></div>
+    <div class="tile"><div class="v">${n.avgPause == null ? "–" : dur(n.avgPause)}</div><div class="l">Ø Pause</div></div></div>
+    <p class="small muted" style="margin:8px 0 0">Pause = Zeit zwischen zwei Lichtphasen. Kürzer als ${WAKE_MERGE_MIN} min zählt als ein Mal.</p></div>`;
+}
+function localInput(ts) { const d = new Date(ts * 1000); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+function viewVerlauf(A) {
+  const items = [];
+  for (const s of A.sessions) items.push({ ts: s.start, html: `<span class="dot" style="background:${sideColor(s.side)}"></span>${sideName(s.side)} · ${s.end ? dur(s.min) : "läuft"}${s.auto ? '<span class="badge">auto beendet</span>' : ""}`, ids: [s.id, s.endId].filter(Boolean), off: false });
+  for (const l of A.lights) items.push({ ts: l.start, html: `<span class="dot" style="background:var(--licht)"></span>Licht an · ${l.running ? "läuft" : dur((l.end - l.start) / 60)}`, ids: [l.id, l.endId].filter(Boolean), off: false });
+  for (const e of A.diapers) items.push({ ts: e.ts, html: `<span class="dot" style="background:${e.type === T.STUHL ? "var(--stuhl)" : "var(--urin)"}"></span>${e.type === T.STUHL ? "Stuhl" : "Urin"}${e.src === "manuell" ? '<span class="badge">nachgetragen</span>' : ""}${e.flags & F.UNSURE ? '<span class="badge">Zeit unsicher</span>' : ""}`, ids: [e.id], off: false });
+  if (showHidden) for (const e of Object.values(db.events)) if ((e.hidden || e.flags & F.CANCEL) && e.type !== T.SYSTEM)
+    items.push({ ts: e.ts, html: `${typeText(e.type)}${e.flags & F.CANCEL ? '<span class="badge">an der Lampe storniert</span>' : '<span class="badge">ausgeblendet</span>'}`, ids: [e.id], off: true, restorable: !!e.hidden });
+  items.sort((a, b) => b.ts - a.ts);
+  let out = `<div class="row" style="justify-content:space-between"><span class="muted small">${items.length} Einträge</span><label class="small"><input type="checkbox" id="chkHidden" ${showHidden ? "checked" : ""}> ausgeblendete zeigen</label></div><div class="list">`, cur = "";
+  for (const it of items) {
+    const k = dayKey(it.ts);
+    if (k !== cur) { cur = k; out += `<div class="day">${dayLabel(k)}</div>`; }
+    out += `<div class="item${it.off ? " off" : ""}"><span class="t">${hm(it.ts)}</span><span class="what">${it.html}</span>${it.off ? (it.restorable ? `<button data-restore="${it.ids.join(",")}">zurück</button>` : "") : `<button data-hide="${it.ids.join(",")}">ausblenden</button>`}</div>`;
+  }
+  if (!items.length) out += `<p class="muted">Noch keine Einträge. Verbinde die Lampe oder lade unter Einstellungen Demo-Daten.</p>`;
+  return out + "</div>";
+}
+const typeText = t => ({ 1: "Stuhl", 2: "Urin", 3: "Links Start", 4: "Links Ende", 5: "Rechts Start", 6: "Rechts Ende", 9: "Licht an", 10: "Licht aus" }[t] || "System");
+function viewStatistik(A) {
+  const d0 = dayStart(nowS()), days = [];
+  for (let i = range - 1; i >= 0; i--) { const s = dayStart(d0 - i * 86400 + 43200); days.push(s); }
+  const per = days.map(s => {
+    const e = s + 86400, meals = A.meals.filter(m => m.start >= s && m.start < e), di = A.diapers.filter(x => x.ts >= s && x.ts < e);
+    const ses = A.sessions.filter(x => x.start >= s && x.start < e);
+    const starts = A.meals.filter(m => m.start >= s - 86400 && m.start < e).map(m => m.start);
+    const gaps = []; for (let i = 1; i < starts.length; i++) if (starts[i] >= s) gaps.push((starts[i] - starts[i - 1]) / 60);
+    return { s, label: range <= 7 ? WD[new Date(s * 1000).getDay()] : new Date(s * 1000).getDate() + ".", tip: dayLabel(dayKey(s)),
+      meals: meals.length, L: ses.filter(x => x.side === 1).reduce((a, x) => a + x.min, 0), R: ses.filter(x => x.side === 2).reduce((a, x) => a + x.min, 0),
+      urin: di.filter(x => x.type === T.URIN).length, stuhl: di.filter(x => x.type === T.STUHL).length,
+      avgDur: meals.length ? meals.reduce((a, m) => a + m.min, 0) / meals.length : null,
+      avgGap: gaps.length ? gaps.reduce((a, g) => a + g, 0) / gaps.length / 60 : null,
+      maxGap: gaps.length ? Math.max(...gaps) / 60 : null };
+  });
+  per.forEach(p => { p.night = nightStats(A, p.s + 43200); });
+  const withData = per.filter(p => p.meals || p.urin || p.stuhl);
+  const nights = per.map(p => p.night).filter(n => n && (n.count || n.lightMin));
+  const navg = f => { const v = nights.map(f).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const avg = f => { const v = withData.map(f).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const sumL = per.reduce((a, p) => a + p.L, 0), sumR = per.reduce((a, p) => a + p.R, 0);
+  const pctL = sumL + sumR ? Math.round(100 * sumL / (sumL + sumR)) : null;
+  const f1 = v => v == null ? "–" : fmtV(v);
+  const segBtns = [7, 14, 30].map(r => `<button data-range="${r}" class="${r === range ? "act" : ""}">${r} Tage</button>`).join("");
+  const tlDays = days.slice(-Math.min(range, 14)).reverse();
+  return `
+  <div class="row" style="margin-bottom:10px"><div class="seg">${segBtns}</div></div>
+  <div class="card"><h2>Durchschnitt pro Tag (${withData.length} Tage mit Daten)</h2><div class="grid4">
+    <div class="tile"><div class="v">${f1(avg(p => p.meals))}</div><div class="l">Mahlzeiten</div></div>
+    <div class="tile"><div class="v">${avg(p => p.avgDur) == null ? "–" : dur(avg(p => p.avgDur))}</div><div class="l">Dauer je Mahlzeit</div></div>
+    <div class="tile"><div class="v">${avg(p => p.avgGap) == null ? "–" : dur(avg(p => p.avgGap) * 60)}</div><div class="l">Abstand (Beginn zu Beginn)</div></div>
+    <div class="tile"><div class="v">${pctL == null ? "–" : pctL + " / " + (100 - pctL)}</div><div class="l">Links / Rechts in %</div></div>
+    <div class="tile"><div class="v">${f1(avg(p => p.urin))}</div><div class="l">Urin</div></div>
+    <div class="tile"><div class="v">${f1(avg(p => p.stuhl))}</div><div class="l">Stuhl</div></div>
+    <div class="tile"><div class="v">${avg(p => p.maxGap) == null ? "–" : dur(avg(p => p.maxGap) * 60)}</div><div class="l">längste Pause</div></div>
+    <div class="tile"><div class="v">${dur(avg(p => p.L + p.R) || 0)}</div><div class="l">Stillzeit gesamt</div></div>
+  </div></div>
+  <div class="card"><h2>Mahlzeiten pro Tag</h2>${barChart(per.map(p => ({ label: p.label, tip: p.tip, parts: [{ v: p.meals, color: "var(--accent)", name: "Mahlzeiten" }] })))}</div>
+  <div class="card"><h2>Stillzeit pro Tag (min)</h2>${legend([["Links", "var(--links)"], ["Rechts", "var(--rechts)"]])}
+    ${barChart(per.map(p => ({ label: p.label, tip: p.tip, parts: [{ v: Math.round(p.L), color: "var(--links)", name: "Links" }, { v: Math.round(p.R), color: "var(--rechts)", name: "Rechts" }] })), { unit: " min" })}</div>
+  <div class="card"><h2>Ø Abstand zwischen Mahlzeiten (h)</h2>${lineChart(per.map(p => ({ label: p.label, tip: p.tip, v: p.avgGap == null ? null : Math.round(p.avgGap * 10) / 10 })), { unit: " h" })}</div>
+  <div class="card"><h2>Windeln pro Tag</h2>${legend([["Urin", "var(--urin)"], ["Stuhl", "var(--stuhl)"]])}
+    ${barChart(per.map(p => ({ label: p.label, tip: p.tip, parts: [{ v: p.urin, color: "var(--urin)", name: "Urin" }, { v: p.stuhl, color: "var(--stuhl)", name: "Stuhl" }] })))}</div>
+  <div class="card"><h2>Nächte (${db.settings.nightFrom ?? 20}–${db.settings.nightTo ?? 8} Uhr, ${nights.length} mit Daten)</h2><div class="grid4">
+    <div class="tile"><div class="v">${f1(navg(n => n.count))}</div><div class="l">× Licht an pro Nacht</div></div>
+    <div class="tile"><div class="v">${navg(n => n.lightMin) == null ? "–" : dur(navg(n => n.lightMin))}</div><div class="l">Licht an gesamt</div></div>
+    <div class="tile"><div class="v">${navg(n => n.maxPause) == null ? "–" : dur(navg(n => n.maxPause))}</div><div class="l">Ø längste Pause</div></div>
+    <div class="tile"><div class="v">${navg(n => n.avgPause) == null ? "–" : dur(navg(n => n.avgPause))}</div><div class="l">Ø Pause</div></div></div></div>
+  <div class="card"><h2>Licht an pro Nacht</h2>${barChart(per.map(p => ({ label: p.label, tip: "Nacht auf " + p.tip, parts: [{ v: p.night ? p.night.count : 0, color: "var(--licht)", name: "Licht an" }] })), { unit: "×" })}</div>
+  <div class="card"><h2>Längste Pause pro Nacht (h)</h2>${lineChart(per.map(p => ({ label: p.label, tip: "Nacht auf " + p.tip, v: p.night && p.night.maxPause != null ? Math.round(p.night.maxPause / 6) / 10 : null })), { unit: " h", color: "var(--licht)" })}</div>
+  <div class="card"><h2>Tagesrhythmus</h2>${legend([["Links", "var(--links)"], ["Rechts", "var(--rechts)"], ["Urin", "var(--urin)"], ["Stuhl", "var(--stuhl)"], ["Licht an", "var(--licht)"]])}${timeline(tlDays, A)}</div>
+  <div class="card"><details><summary>Tabelle</summary><table class="tv"><tr><th>Tag</th><th>Mahlz.</th><th>Links min</th><th>Rechts min</th><th>Ø Abstand h</th><th>Urin</th><th>Stuhl</th><th>Licht an (Nacht)</th><th>längste Pause h</th></tr>
+    ${per.slice().reverse().map(p => `<tr><td>${h(p.tip)}</td><td>${p.meals}</td><td>${Math.round(p.L)}</td><td>${Math.round(p.R)}</td><td>${p.avgGap == null ? "–" : fmtV(p.avgGap)}</td><td>${p.urin}</td><td>${p.stuhl}</td><td>${p.night ? p.night.count : "–"}</td><td>${p.night && p.night.maxPause != null ? fmtV(p.night.maxPause / 60) : "–"}</td></tr>`).join("")}</table></details></div>`;
+}
+function viewEinstellungen() {
+  const s = db.settings, con = !!chars.ctrl;
+  const ls = lampStatus;
+  return `
+  <div class="card"><h2>Lampe</h2>
+    ${ls ? `<p class="small muted">Firmware ${ls.fw} · Akku ${ls.batt === 255 ? "?" : ls.batt + " %"} (${(ls.mv / 1000).toFixed(2)} V) · ${ls.count} Ereignisse gespeichert · Uhr ${ls.flags & 1 ? "ok" : "unsicher"} · RTC ${ls.flags & 2 ? "ja" : "nein"}</p>` : `<p class="small muted">Nicht verbunden. Einstellungen werden beim Senden übertragen.</p>`}
+    <div class="grid2">
+      <label class="f"><span>Seite automatisch beenden nach (min)</span><input id="setAuto" type="number" min="5" max="240" value="${s.autoEnd}"></label>
+      <label class="f"><span>Maximale Helligkeit (%)</span><input id="setMax" type="number" min="10" max="100" value="${s.maxPct}"></label>
+      <label class="f"><span>Breitengrad (für Sonnenauf-/untergang)</span><input id="setLat" type="number" step="0.01" value="${s.lat ?? ""}" placeholder="${s.lampLat ?? 51}"></label>
+      <label class="f"><span>Längengrad</span><input id="setLon" type="number" step="0.01" value="${s.lon ?? ""}" placeholder="${s.lampLon ?? 10}"></label>
+    </div>
+    <div class="row"><button id="btnGeo">Standort vom Handy</button><button id="btnSend" class="primary" ${con ? "" : "disabled"}>An Lampe senden</button><button id="btnClock" ${con ? "" : "disabled"}>Uhr stellen</button></div>
+    <div class="grid2"><label class="f"><span>Nacht von (Uhr, für die Schlaf-Auswertung)</span><input id="setNf" type="number" min="12" max="23" value="${s.nightFrom ?? 20}"></label>
+      <label class="f"><span>Nacht bis (Uhr)</span><input id="setNt" type="number" min="0" max="12" value="${s.nightTo ?? 8}"></label></div>
+    <p class="small muted">Der Standort wird auf 0,01° gerundet (ca. 1 km) und nur an die Lampe übertragen. Die Uhr wird bei jedem Verbinden automatisch gestellt.</p>
+  </div>
+  <div class="card"><h2>Daten</h2>
+    <div class="row"><button id="btnCsv">CSV exportieren</button><button id="btnBackup">Sicherung speichern</button><button id="btnRestore">Sicherung laden</button><input id="fileRestore" type="file" accept=".json" hidden></div>
+    <p class="small muted">Alle Daten liegen nur auf diesem Gerät im Browser. Ein zweites Handy gleicht sich direkt mit der Lampe ab.</p>
+  </div>
+  <div class="card"><h2>Darstellung</h2><div class="seg">${[["auto", "Automatisch"], ["dark", "Dunkel"], ["light", "Hell"]].map(([k, n]) => `<button data-theme="${k}" class="${db.theme === k ? "act" : ""}">${n}</button>`).join("")}</div></div>
+  <div class="card"><h2>Demo und Zurücksetzen</h2>
+    <div class="row"><button id="btnDemo">${db.demo ? "Demo-Daten entfernen" : "Demo-Daten laden"}</button><button id="btnWipe" class="danger">Daten in der App löschen</button><button id="btnClr" class="danger" ${con ? "" : "disabled"}>Speicher der Lampe löschen</button></div>
+  </div>`;
+}
+
+function bind() {
+  const on = (sel, ev, fn) => { const el = $(sel); if (el) el.addEventListener(ev, fn); };
+  document.querySelectorAll("[data-hide]").forEach(b => b.onclick = () => { for (const id of b.dataset.hide.split(",")) if (db.events[id]) db.events[id].hidden = true; save(); render(); });
+  document.querySelectorAll("[data-restore]").forEach(b => b.onclick = () => { for (const id of b.dataset.restore.split(",")) if (db.events[id]) db.events[id].hidden = false; save(); render(); });
+  document.querySelectorAll("[data-range]").forEach(b => b.onclick = () => { range = +b.dataset.range; render(); });
+  document.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { db.theme = b.dataset.theme; save(); applyTheme(); render(); });
+  on("#chkHidden", "change", e => { showHidden = e.target.checked; render(); });
+  on("#btnAdd", "click", () => {
+    const t = $("#addType").value, ts = Math.floor(new Date($("#addTime").value).getTime() / 1000), d = Math.max(1, +$("#addDur").value || 15);
+    if (!ts) return toast("Bitte Zeitpunkt angeben");
+    const id = "M" + Date.now();
+    const mk = (suffix, type, at) => db.events[id + suffix] = { id: id + suffix, ts: at, type, flags: 0, src: "manuell", hidden: false };
+    if (t === "L") { mk("a", T.L_START, ts); mk("b", T.L_END, ts + d * 60); }
+    if (t === "R") { mk("a", T.R_START, ts); mk("b", T.R_END, ts + d * 60); }
+    if (t === "U") mk("a", T.URIN, ts);
+    if (t === "S") mk("a", T.STUHL, ts);
+    save(); toast("Eingetragen"); render();
+  });
+  on("#btnGeo", "click", () => {
+    if (!navigator.geolocation) return toast("Standort nicht verfügbar");
+    navigator.geolocation.getCurrentPosition(p => {
+      db.settings.lat = Math.round(p.coords.latitude * 100) / 100; db.settings.lon = Math.round(p.coords.longitude * 100) / 100; save(); render();
+      toast("Standort übernommen. Jetzt an die Lampe senden.");
+    }, e => toast("Standort abgelehnt: " + e.message, 4000), { enableHighAccuracy: false, timeout: 15000 });
+  });
+  const readForm = () => {
+    const s = db.settings;
+    s.autoEnd = Math.min(240, Math.max(5, +$("#setAuto").value || 60));
+    s.maxPct = Math.min(100, Math.max(10, +$("#setMax").value || 80));
+    const la = $("#setLat").value, lo = $("#setLon").value;
+    s.nightFrom = Math.min(23, Math.max(12, +$("#setNf").value || 20)); s.nightTo = Math.min(12, Math.max(0, +$("#setNt").value || 8));
+    s.lat = la === "" ? null : Math.max(-90, Math.min(90, +la)); s.lon = lo === "" ? null : Math.max(-180, Math.min(180, +lo));
+    save();
+  };
+  ["#setAuto", "#setMax", "#setLat", "#setLon", "#setNf", "#setNt"].forEach(sl => on(sl, "change", readForm));
+  on("#btnSend", "click", async () => { readForm(); try { await writeSettings(); toast("An die Lampe gesendet"); } catch (e) { toast(e.message, 4000); } });
+  on("#btnClock", "click", async () => { try { await setClock(); toast("Uhr gestellt"); } catch (e) { toast(e.message, 4000); } });
+  on("#btnCsv", "click", () => {
+    const rows = [["id", "quelle", "datum", "uhrzeit", "typ", "storniert", "ausgeblendet", "automatisch_beendet", "zeit_unsicher", "unix_utc"]];
+    for (const e of Object.values(db.events).sort((a, b) => a.ts - b.ts)) {
+      const d = new Date(e.ts * 1000);
+      rows.push([e.id, e.src || "", d.toLocaleDateString("de-DE"), d.toLocaleTimeString("de-DE"), typeText(e.type), +!!(e.flags & F.CANCEL), +!!e.hidden, +!!(e.flags & F.AUTO), +!!(e.flags & F.UNSURE), e.ts]);
+    }
+    download("still-lampe_" + dayKey(nowS()) + ".csv", "﻿" + rows.map(r => r.join(";")).join("\r\n"), "text/csv");
+  });
+  on("#btnBackup", "click", () => download("still-lampe_sicherung_" + dayKey(nowS()) + ".json", JSON.stringify(db), "application/json"));
+  on("#btnRestore", "click", () => $("#fileRestore").click());
+  on("#fileRestore", "change", async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { const d = JSON.parse(await f.text()); if (!d.events) throw new Error("keine Sicherung"); db = d; save(); toast("Sicherung geladen"); render(); }
+    catch (err) { toast("Datei nicht lesbar: " + err.message, 4000); }
+  });
+  on("#btnDemo", "click", () => { if (db.demo) { db.events = {}; db.lastSeq = 0; db.demo = false; } else { if (Object.keys(db.events).length && !confirm("Demo-Daten ersetzen die vorhandenen Daten in der App. Fortfahren?")) return; db.events = demoEvents(); db.lastSeq = 0; db.demo = true; } save(); render(); });
+  on("#btnWipe", "click", () => { if (confirm("Alle Daten in dieser App löschen? Daten in der Lampe bleiben erhalten.")) { db.events = {}; db.lastSeq = 0; db.lastSync = 0; db.demo = false; save(); render(); } });
+  on("#btnClr", "click", async () => {
+    if (!confirm("Alle Ereignisse in der Lampe endgültig löschen? Bereits abgeglichene Daten bleiben in der App.")) return;
+    try { await chars.ctrl.writeValue(new Uint8Array([0x03, 0x43, 0x4C, 0x52])); toast("Lampenspeicher gelöscht"); } catch (e) { toast(e.message, 4000); }
+  });
+}
+function download(name, text, type) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function applyTheme() {
+  const t = db.theme === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : db.theme;
+  document.documentElement.dataset.theme = t;
+  document.querySelector('meta[name="theme-color"]').content = t === "light" ? "#f6f1ea" : "#16130f";
+}
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { applyTheme(); render(); });
+
+// ======================================================================
+//  Demo-Daten (deterministisch, damit Diagramme reproduzierbar sind)
+// ======================================================================
+function demoEvents() {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const ev = {}; let n = 0, side = 1;
+  const add = (ts, type, flags = 0) => { n++; ev["D" + n] = { id: "D" + n, seq: n, ts: Math.round(ts), type, flags, src: "demo", hidden: false }; };
+  let t = dayStart(nowS()) - 30 * 86400 + 5 * 3600;
+  while (t < nowS() - 1800) {
+    const hour = new Date(t * 1000).getHours();
+    const d1 = (8 + rnd() * 10) * 60;
+    const lightOn = hour >= 20 || hour < 8;
+    if (lightOn) add(t - 60 - rnd() * 120, T.LIGHT_ON);
+    add(t, side === 1 ? T.L_START : T.R_START);
+    const auto = rnd() < 0.03;
+    add(t + (auto ? 3600 : d1), side === 1 ? T.L_END : T.R_END, auto ? F.AUTO : 0);
+    let end = t + d1;
+    if (rnd() < 0.6) { const s2 = side === 1 ? 2 : 1, d2 = (5 + rnd() * 8) * 60; add(end + 30, s2 === 1 ? T.L_START : T.R_START); add(end + 30 + d2, s2 === 1 ? T.L_END : T.R_END); end += 30 + d2; side = s2; }
+    side = side === 1 ? 2 : 1;
+    if (rnd() < 0.75) add(end + 300 + rnd() * 600, T.URIN);
+    if (rnd() < 0.3) add(end + 400 + rnd() * 600, T.STUHL);
+    if (lightOn) add(end + 120 + rnd() * 420, T.LIGHT_OFF);
+    const night = hour >= 22 || hour < 6;
+    t += (night ? 3.2 : 2.4) * 3600 + rnd() * 3600;
+  }
+  if (rnd() < 2) { const k = Object.keys(ev).find(k => ev[k].type === T.URIN); ev[k].flags |= F.CANCEL; }
+  return ev;
+}
+
+applyTheme();
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  // Offline-Faehigkeit ueber sw.js, falls mit ausgeliefert
+  fetch("sw.js", { method: "HEAD" }).then(r => { if (r.ok) navigator.serviceWorker.register("sw.js"); }).catch(() => {});
+}
+document.querySelectorAll("nav button").forEach(x => x.classList.toggle("act", x.dataset.tab === tab));
+render();
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(render, 200); });
+setInterval(() => { if (tab === "heute") render(); }, 30000);
+</script>
+</body>
+</html>
