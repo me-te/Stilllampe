@@ -444,7 +444,7 @@ function timeline(rows, A, key) {
   const W = CW, single = rows.length === 1, L = single ? 4 : 64, rowH = single ? 44 : 28, Tp = 18, H = Tp + rowH * rows.length + 4;
   const span = rows[0].b - rows[0].a, PW = W - L - 6;
   const X = (t, r) => L + PW * (t - r.a) / span;
-  const bh = single ? 24 : 14, lh = single ? 6 : 4, cr = single ? 6 : 4.5;
+  const bh = single ? 26 : 18, lh = single ? 6 : 4, cr = single ? 6 : 4;   // Punkte: Urin oben, Stuhl unten in der Zeile
   const step = span <= 3600 ? 900 : span <= 3 * 3600 ? 1800 : span <= 6 * 3600 ? 3600 : span <= 12 * 3600 ? 7200 : (W < 480 ? 6 * 3600 : 3 * 3600);
   let s = `<svg data-tl="${key}" viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block;touch-action:pan-y">`;
   // Raster und Uhrzeiten (aus der ersten Zeile, alle Zeilen haben dieselben Tageszeiten)
@@ -457,7 +457,7 @@ function timeline(rows, A, key) {
   const txt = (x, w, y, t) => w > 30 ? `<text x="${x + w / 2}" y="${y}" text-anchor="middle" style="fill:#fff;font-size:10px;font-weight:600;pointer-events:none">${t}</text>` : "";
   rows.forEach((r, i) => {
     const y = Tp + i * rowH + 4;
-    if (!single) s += `<text x="0" y="${y + 11.5}">${h(r.label)}</text>`;
+    if (!single) s += `<text x="0" y="${y + bh / 2 + 4}">${h(r.label)}</text>`;
     for (const se of A.sessions) {
       const a = Math.max(se.start, r.a), b = Math.min(se.endEff, r.b);
       if (b <= a) continue;
@@ -474,7 +474,7 @@ function timeline(rows, A, key) {
     for (const e of A.diapers) {
       if (e.ts < r.a || e.ts >= r.b) continue;
       const st = e.type === T.STUHL;
-      s += `<circle cx="${X(e.ts, r)}" cy="${y + bh / 2}" r="${cr}" fill="${st ? "var(--stuhl)" : "var(--urin)"}" stroke="var(--surface-1)" stroke-width="2" data-tip="${h(`<b>${st ? "Stuhl" : "Urin"}</b> ${hm(e.ts)}`)}"/>`;
+      s += `<circle cx="${X(e.ts, r)}" cy="${st ? y + bh - cr : y + cr}" r="${cr}" fill="${st ? "var(--stuhl)" : "var(--urin)"}" stroke="var(--surface-1)" stroke-width="2" data-tip="${h(`<b>${st ? "Stuhl" : "Urin"}</b> ${hm(e.ts)}`)}"/>`;
     }
   });
   if (single) { const n = nowS(); if (n >= r0.a && n <= r0.b) { const x = Math.min(X(n, r0), W - 7); s += `<line x1="${x}" x2="${x}" y1="${Tp - 3}" y2="${H}" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="3 3"/>`; } }
