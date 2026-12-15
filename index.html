@@ -104,15 +104,20 @@ table.tv td:first-child, table.tv th:first-child { text-align: left; }
 
 <script>
 // Fehler sichtbar machen (hilft bei Browsern wie Bluefy ohne Konsole)
-window.onerror = function (msg, src, line) {
+function showErr(t) {
   var d = document.getElementById("jserr");
-  if (!d) { d = document.createElement("div"); d.id = "jserr"; d.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:99;background:#b00020;color:#fff;font:13px monospace;padding:8px;white-space:pre-wrap";
-    (document.body || document.documentElement).appendChild(d); }
-  d.textContent += "Fehler: " + msg + " (Zeile " + line + ")\n" + navigator.userAgent + "\n";
-};
+  if (!d) { d = document.createElement("div"); d.id = "jserr"; d.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:99;background:#b00020;color:#fff;font:12px monospace;padding:8px;white-space:pre-wrap;max-height:50vh;overflow:auto";
+    d.onclick = function () { d.remove(); }; (document.body || document.documentElement).appendChild(d); }
+  d.textContent += t + "\n";
+}
+window.onerror = function (msg, src, line, col, err) { showErr("Fehler: " + msg + " (" + (src || "?") + " " + line + ":" + col + ")" + (err && err.stack ? "\n" + err.stack : "")); };
+window.addEventListener("unhandledrejection", function (e) { var r = e.reason; showErr("Promise: " + (r && r.message ? r.message : r)); });
 </script>
 <script>
+// Alles in einer Funktion: keine globalen Namen, die mit eingeschleusten Skripten (z. B. Bluefy) kollidieren
+(function () {
 "use strict";
+try {
 function nv(a, b) { return a === undefined || a === null ? b : a; }
 // ======================================================================
 //  Protokoll (muss zur Firmware passen, siehe README Abschnitt BLE)
@@ -699,6 +704,8 @@ document.querySelectorAll("nav button").forEach(x => x.classList.toggle("act", x
 render();
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(render, 200); });
 setInterval(() => { if (tab === "heute") render(); }, 30000);
+} catch (e) { showErr("Start: " + e.message + "\n" + (e.stack || "")); }
+})();
 </script>
 </body>
 </html>
