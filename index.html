@@ -333,8 +333,11 @@ let lampStatus = null;
 function onStatus(v) {
   if (v.byteLength < 18) return;
   lampStatus = { fw: v.getUint8(0), batt: v.getUint8(1), mv: v.getUint16(2, true), now: v.getUint32(4, true), flags: v.getUint8(8),
-    side: v.getUint8(9), count: v.getUint32(10, true), acked: v.getUint32(14, true) };
+    side: v.getUint8(9), count: v.getUint32(10, true), acked: v.getUint32(14, true), rev: v.byteLength >= 19 ? v.getUint8(18) : null };
   liveSide = lampStatus.side;
+  // ab FW 6: Aenderungszaehler (z. B. Storno an der Lampe, Anzahl bleibt gleich) -> erneut abgleichen
+  if (lampStatus.rev !== null && lastRev !== null && lampStatus.rev !== lastRev && chars.ctrl && lampStatus.count <= db.lastSeq) sync();
+  lastRev = lampStatus.rev;
   const b = $("#batt");
   if (lampStatus.batt !== 255) { b.hidden = false; b.textContent = "Akku " + lampStatus.batt + " %"; }
   if (lampStatus.count > db.lastSeq && !syncing && chars.ctrl) sync();   // neues Ereignis an der Lampe
@@ -342,7 +345,100 @@ function onStatus(v) {
   const key = [lampStatus.batt, lampStatus.flags, lampStatus.side, lampStatus.count].join();
   if (key !== lastStatusKey) { lastStatusKey = key; softRender(); }
 }
-let lastStatusKey = "";
+let lastStatusKey = "", lastRev = null;
+// Seitenzustand an die Lampe (FW >= 6): nach Loeschen/Bearbeiten/Nachtragen in der App soll die Lampe
+// dieselbe Seite als laufend bzw. als naechste zeigen. Die Lampe nimmt ihn nur, wenn die App alle Ereignisse kennt.
+function lampSideState(A) {
+  const ses = A.sessions, run = ses.find(s => s.open);
+  const done = ses.filter(s => !s.open), prev = done[done.length - 1];
+  const meal = A.meals[A.meals.length - 1], both = !!meal && new Set(meal.parts.map(p => p.side)).size > 1;
+  return { active: run ? run.side : 0, start: run ? run.start : 0, last: prev ? prev.side : 0, end: prev ? prev.end : 0, both };
+}
+async function pushState() {
+  if (!chars.ctrl || !lampStatus || lampStatus.fw < 6 || db.demo) return;
+  const s = lampSideState(analyse());
+  const b = new DataView(new ArrayBuffer(16));
+  b.setUint8(0, 0x06); b.setUint32(1, db.lastSeq, true); b.setUint8(5, s.active); b.setUint8(6, s.last); b.setUint8(7, s.both ? 1 : 0);
+  b.setUint32(8, s.start, true); b.setUint32(12, s.end, true);
+  await gatt(() => chars.ctrl.writeValue(b.buffer));
+}
+// ----------------------------------------------------------------------
+// Abgleich zwischen mehreren Handys (ab FW 7): Loeschen, Wiederherstellen, Bearbeiten und Luecken werden
+// als Vermerk in der Lampe gespeichert (0x07) und kommen beim Abgleich bei allen Apps an. Es gilt die
+// zuletzt in der Lampe gespeicherte Aenderung. Ohne Verbindung warten die Vermerke in db.outbox.
+// ----------------------------------------------------------------------
+const NOTE = { DEL: 11, RESTORE: 12, EDIT: 13, EDIT_TS: 14, GAP: 15, GAP_TO: 16, GAP_DEL: 17 };
+const isNote = t => t >= 11 && t <= 17;
+const outbox = () => db.outbox || (db.outbox = []);
+const lampSeq = e => e && e.src === "lampe" && e.seq ? e.seq : 0;
+function queueNote(op, a, b, ty) {
+  if (db.demo) return;   // Demo-Daten nie an die Lampe
+  // fuer dasselbe Ziel gilt nur die letzte Aenderung (Loeschen/Wiederherstellen bzw. Bearbeiten)
+  const grp = o => o === NOTE.EDIT ? "e" : o === NOTE.DEL || o === NOTE.RESTORE ? "d" : null;
+  if (grp(op)) db.outbox = outbox().filter(o => !(grp(o.op) === grp(op) && o.a === a));
+  outbox().push({ op, a, b: b || 0, ty: ty || 0 });
+}
+const notePending = a => outbox().some(o => (o.op === NOTE.DEL || o.op === NOTE.RESTORE || o.op === NOTE.EDIT) && o.a === a);
+// Vermerk aus der Lampe anwenden (r = Vermerk, r2 = direkt folgender Teil bei Bearbeiten/Luecke)
+function applyNote(r, r2) {
+  const e = db.events["L" + r.ts];
+  if (r.type === NOTE.DEL || r.type === NOTE.RESTORE) {
+    if (e && !notePending(r.ts)) e.hidden = r.type === NOTE.DEL;   // eigene, noch nicht gesendete Aenderung hat Vorrang
+  } else if (r.type === NOTE.EDIT) {
+    if (e && r2 && r2.type === NOTE.EDIT_TS && !notePending(r.ts)) {
+      if (!e.edited) { e.origTs = e.ts; e.origType = e.type; }
+      e.edited = true; e.ts = r2.ts; e.type = r.flags;
+    }
+  } else if (r.type === NOTE.GAP) {
+    if (!r2 || r2.type !== NOTE.GAP_TO) return;
+    const from = r.ts, to = r2.ts, id = "L" + r.seq;
+    const pend = (db.gapDelPend || []).findIndex(g => g.from === from && g.to === to);
+    if (pend >= 0) { db.gapDelPend.splice(pend, 1); db.gaps = gaps().filter(g => !(g.from === from && g.to === to)); queueNote(NOTE.GAP_DEL, r.seq); return; }
+    const g = gaps().find(x => x.id === id || (x.from === from && x.to === to && !String(x.id).startsWith("L")));
+    if (g) g.id = id; else if (!gaps().some(x => x.id === id)) gaps().push({ id, from, to });
+  } else if (r.type === NOTE.GAP_DEL) {
+    db.gaps = gaps().filter(g => g.id !== "L" + r.ts);
+  }
+}
+async function sendNotes() {
+  if (!chars.ctrl || !lampStatus || lampStatus.fw < 7 || db.demo || !outbox().length) return 0;
+  let k = 0;
+  while (outbox().length) {
+    const o = outbox()[0];
+    const b = new DataView(new ArrayBuffer(11));
+    b.setUint8(0, 0x07); b.setUint8(1, o.op); b.setUint32(2, o.a, true); b.setUint32(6, o.b, true); b.setUint8(10, o.ty);
+    await gatt(() => chars.ctrl.writeValue(b.buffer));
+    outbox().shift(); save(); k++;
+    await new Promise(r => setTimeout(r, 40));
+  }
+  return k;
+}
+// Luecke anlegen/entfernen (mit Vermerk fuer die anderen Handys)
+function addGap(from, to) { gaps().push({ id: "G" + Date.now(), from, to }); queueNote(NOTE.GAP, from, to); changed(); }
+function removeGap(g) {
+  db.gaps = gaps().filter(x => x !== g);
+  if (String(g.id).startsWith("L")) queueNote(NOTE.GAP_DEL, +g.id.slice(1));
+  else {
+    const i = outbox().findIndex(o => o.op === NOTE.GAP && o.a === g.from && o.b === g.to);
+    if (i >= 0) outbox().splice(i, 1); else (db.gapDelPend || (db.gapDelPend = [])).push({ from: g.from, to: g.to });   // schon gesendet, noch nicht zurueck
+  }
+  changed();
+}
+// App-Daten neu (Demo, alles loeschen): Vermerke und Luecken verwerfen, beim naechsten Abgleich kommt alles aus der Lampe
+function resetSyncState() { db.outbox = []; db.gaps = []; db.gapDelPend = []; db.noteDone = 0; }
+// einmalig: Aenderungen aus der Zeit vor dem Handy-Abgleich nachreichen
+if (!db.notesInit) {
+  for (const e of Object.values(db.events)) {
+    const s = lampSeq(e); if (!s) continue;
+    if (e.hidden) queueNote(NOTE.DEL, s);
+    if (e.edited) queueNote(NOTE.EDIT, s, e.ts, e.type);
+  }
+  for (const g of gaps()) queueNote(NOTE.GAP, g.from, g.to);
+  db.notesInit = true; save();
+}
+// nach jeder Aenderung in der App: bei Verbindung kurz danach abgleichen (laedt Neues hoch, schickt den Zustand)
+let changeT = null;
+function changed() { if (chars.ctrl) { clearTimeout(changeT); changeT = setTimeout(sync, 300); } }
 function onSettings(v) {
   if (v.byteLength >= 2) { db.settings.autoEnd = v.getUint8(0); db.settings.maxPct = v.getUint8(1); }
   if (v.byteLength >= 6) { db.settings.lampLat = v.getInt16(2, true) / 100; db.settings.lampLon = v.getInt16(4, true) / 100; }
@@ -363,7 +459,7 @@ async function uploadQueued() {
   for (const e of q) {
     const b = new DataView(new ArrayBuffer(6)); b.setUint8(0, 0x05); b.setUint32(1, e.ts, true); b.setUint8(5, e.type);
     await gatt(() => chars.ctrl.writeValue(b.buffer));
-    e.queued = false; e.uploaded = true; save();
+    e.queued = false; e.uploaded = true; e.upTs = e.ts; e.upType = e.type; save();
     await new Promise(r => setTimeout(r, 40));
   }
   return q.length;
@@ -384,21 +480,31 @@ async function sync() {
     await gatt(() => chars.ctrl.writeValue(b.buffer));
     const total = await done;
     let n = 0, bad = 0;
+    const bySeq = {}; for (const r of rx) if (r.ok) bySeq[r.seq] = r;
     for (const r of rx) {
       if (!r.ok) { bad++; continue; }
+      db.lastSeq = Math.max(db.lastSeq, r.seq);
+      if (isNote(r.type)) { if (r.seq > (db.noteDone || 0)) { applyNote(r, bySeq[r.seq + 1]); db.noteDone = r.seq; } continue; }   // Vermerk einer App
       const id = "L" + r.seq, old = db.events[id];
       if (!old) n++;
       const ne = { id, seq: r.seq, ts: r.ts, type: r.type, flags: r.flags, src: "lampe", hidden: old ? old.hidden : false };
       if (old && old.edited) { ne.ts = old.ts; ne.type = old.type; ne.edited = true; ne.origTs = old.origTs; ne.origType = old.origType; }   // Bearbeitung in der App behalten
       if (!old && (r.flags & F.APP)) {   // von dieser App hochgeladen -> eigene Kopie durch den Lampen-Eintrag ersetzen
-        const mine = Object.values(db.events).find(e => e.uploaded && e.src === "manuell" && e.ts === r.ts && e.type === r.type);
-        if (mine) { ne.hidden = !!mine.hidden; delete db.events[mine.id]; n--; }
+        const mine = Object.values(db.events).find(e => e.uploaded && e.src === "manuell" && nv(e.upTs, e.ts) === r.ts && nv(e.upType, e.type) === r.type);
+        if (mine) {
+          n--; delete db.events[mine.id];
+          // inzwischen in dieser App geloescht oder geaendert -> als Vermerk nachreichen
+          if (mine.hidden) { ne.hidden = true; queueNote(NOTE.DEL, r.seq); }
+          if (mine.ts !== r.ts || mine.type !== r.type) { Object.assign(ne, { ts: mine.ts, type: mine.type, edited: true, origTs: r.ts, origType: r.type }); queueNote(NOTE.EDIT, r.seq, mine.ts, mine.type); }
+        }
       }
       db.events[id] = ne;
-      db.lastSeq = Math.max(db.lastSeq, r.seq);
     }
     if (total < db.lastSeq) {   // Lampenspeicher wurde geloescht -> neu zaehlen, alte Daten behalten
       for (const k of Object.keys(db.events)) if (k.startsWith("L")) { db.events["A" + db.lastSync + "_" + k] = { ...db.events[k], id: "A" + db.lastSync + "_" + k }; delete db.events[k]; }
+      // Vermerke beziehen sich auf alte Nummern: verwerfen; Luecken bleiben, werden neu gemeldet
+      db.outbox = outbox().filter(o => o.op === NOTE.GAP); db.noteDone = 0;
+      for (const g of gaps()) if (String(g.id).startsWith("L")) { g.id = "G" + g.id; queueNote(NOTE.GAP, g.from, g.to); }
       db.lastSeq = 0; save(); syncing = false; return sync();
     }
     // nach dem Abgleich immer noch ungueltig -> nicht korrigierbar, nicht jedes Mal erneut holen
@@ -406,6 +512,9 @@ async function sync() {
     db.lastSync = nowS(); save();
     const a = new DataView(new ArrayBuffer(5)); a.setUint8(0, 0x02); a.setUint32(1, db.lastSeq, true);
     await gatt(() => chars.ctrl.writeValue(a.buffer));
+    const sent = await sendNotes();   // Aenderungen dieser App fuer die anderen Handys
+    if (sent) syncAgain = true;       // Vermerke zurueckholen, danach den Seitenzustand senden
+    else await pushState();
     if (n || bad) toast(n + " neue Einträge" + (bad ? ", " + bad + " fehlerhaft verworfen" : ""));
   } catch (e) { console.error(e); toast(e.message, 4000); }
   syncing = false; $("#btnSync").disabled = false; render();
@@ -694,12 +803,12 @@ function viewVerlauf(A) {
   for (const s of A.sessions) { const ids = [s.id, s.endId].filter(Boolean);
     items.push({ kind: "ses", ts: s.start, side: s.side, start: s.start, end: s.end, running: !s.end, ids, startId: s.id, endId: s.endId,
       html: `<span class="dot" style="background:${sideColor(s.side)}"></span>${sideName(s.side)} · ${s.end ? dur(s.min) : "läuft"}${badges(ids, s.auto ? '<span class="badge">auto beendet</span>' : "")}` }); }
-  for (const l of A.lights) { const ids = [l.id, l.endId].filter(Boolean);
+  if (db.showLight) for (const l of A.lights) { const ids = [l.id, l.endId].filter(Boolean);
     items.push({ kind: "light", ts: l.start, start: l.start, end: l.running ? null : l.end, running: !!l.running, ids, startId: l.id, endId: l.endId,
       html: `<span class="dot" style="background:var(--licht)"></span>Licht an · ${l.running ? "läuft" : dur((l.end - l.start) / 60)}${badges(ids)}` }); }
   for (const e of A.diapers) items.push({ kind: "dia", ts: e.ts, type: e.type, ids: [e.id], startId: e.id,
     html: `<span class="dot" style="background:${e.type === T.STUHL ? "var(--stuhl)" : "var(--urin)"}"></span>${e.type === T.STUHL ? "Stuhl" : "Urin"}${badges([e.id], e.flags & F.UNSURE ? '<span class="badge">Zeit unsicher</span>' : "")}` });
-  if (showHidden) for (const e of Object.values(db.events)) if ((e.hidden || e.flags & F.CANCEL) && e.type !== T.SYSTEM && e.ts > 1e9)
+  if (showHidden) for (const e of Object.values(db.events)) if ((e.hidden || e.flags & F.CANCEL) && e.type !== T.SYSTEM && e.ts > 1e9 && (db.showLight || (e.type !== T.LIGHT_ON && e.type !== T.LIGHT_OFF)))
     items.push({ ts: e.ts, html: `${typeText(e.type)}${e.flags & F.CANCEL ? '<span class="badge">an der Lampe storniert</span>' : '<span class="badge">gelöscht</span>'}`, ids: [e.id], off: true, restorable: !!e.hidden });
   items.sort((a, b) => b.ts - a.ts);
   // vorheriger Eintrag (fuer "Davor fehlen Eintraege") und vorhandene Luecken
@@ -713,7 +822,7 @@ function viewVerlauf(A) {
   for (const g of gaps()) items.push({ kind: "gap", ts: g.to - 0.5, g });
   items.sort((a, b) => b.ts - a.ts);
   vItems = items;
-  let out = `<div class="row" style="justify-content:space-between;margin-bottom:4px"><button data-new="1">+ Neuer Eintrag</button><label class="small muted"><input type="checkbox" id="chkHidden" ${showHidden ? "checked" : ""}> gelöschte/stornierte zeigen</label></div>
+  let out = `<div class="row" style="justify-content:space-between;margin-bottom:4px"><button data-new="1">+ Neuer Eintrag</button><span class="row" style="gap:12px"><label class="small muted"><input type="checkbox" id="chkLight" ${db.showLight ? "checked" : ""}> Licht an zeigen</label><label class="small muted"><input type="checkbox" id="chkHidden" ${showHidden ? "checked" : ""}> gelöschte/stornierte zeigen</label></span></div>
     <p class="small muted" style="margin:6px 2px">${real.length} Einträge · zum Ändern, Löschen oder Markieren einer Lücke antippen</p><div class="list">`, cur = "";
   items.forEach((it, i) => {
     const k = dayKey(it.ts);
@@ -816,10 +925,10 @@ function bind() {
   document.querySelectorAll("[data-new]").forEach(b => b.onclick = () => editSheet(null));
   document.querySelectorAll("[data-gap]").forEach(el => el.onclick = async () => {
     if (!await ask("Diese Lücke entfernen? Die Zeit zählt dann wieder normal in der Auswertung.", "Entfernen", true)) return;
-    db.gaps = gaps().filter(g => g.id !== el.dataset.gap); save(); render();
+    const g = gaps().find(x => String(x.id) === el.dataset.gap); if (g) removeGap(g); save(); render();
   });
   document.querySelectorAll("[data-key]").forEach(b => b.onclick = () => pressKey(+b.dataset.key));
-  document.querySelectorAll("[data-restore]").forEach(b => b.onclick = () => { for (const id of b.dataset.restore.split(",")) if (db.events[id]) db.events[id].hidden = false; save(); render(); });
+  document.querySelectorAll("[data-restore]").forEach(b => b.onclick = () => { for (const id of b.dataset.restore.split(",")) if (db.events[id]) { db.events[id].hidden = false; if (lampSeq(db.events[id])) queueNote(NOTE.RESTORE, db.events[id].seq); } save(); render(); changed(); });
   // Zeitstrahl: Zoom-Stufen, Verschieben per Knopf oder Wischen
   document.querySelectorAll("[data-tlz]").forEach(b => b.onclick = () => { const [k, w] = b.dataset.tlz.split(":"); tlZoom(k, +w); });
   document.querySelectorAll("[data-tlp]").forEach(b => b.onclick = () => { const [k, f] = b.dataset.tlp.split(":"); tlPan(k, +f); });
@@ -836,6 +945,7 @@ function bind() {
   document.querySelectorAll("[data-range]").forEach(b => b.onclick = () => { range = +b.dataset.range; render(); });
   document.querySelectorAll("button[data-theme]").forEach(b => b.onclick = () => { db.theme = b.dataset.theme; save(); applyTheme(); render(); });
   on("#chkHidden", "change", e => { showHidden = e.target.checked; render(); });
+  on("#chkLight", "change", e => { db.showLight = e.target.checked; save(); render(); });
   on("#btnGeo", "click", () => {
     if (!navigator.geolocation) return toast("Standort nicht verfügbar");
     navigator.geolocation.getCurrentPosition(p => {
@@ -866,12 +976,13 @@ function bind() {
   on("#btnBackup", "click", () => download("still-lampe_sicherung_" + dayKey(nowS()) + ".json", JSON.stringify(db), "application/json"));
   on("#btnRestore", "click", restoreSheet);
   on("#btnDemo", "click", async () => {
+    resetSyncState();
     if (db.demo) { db.events = {}; db.lastSeq = 0; db.demo = false; }
     else { if (Object.keys(db.events).length && !await ask("Demo-Daten ersetzen die vorhandenen Daten in der App. Fortfahren?", "Ersetzen", true)) return;
       db.events = demoEvents(); db.lastSeq = 0; db.demo = true; }
     save(); render();
   });
-  on("#btnWipe", "click", async () => { if (await ask("Alle Daten in dieser App löschen? Daten in der Lampe bleiben erhalten.", "Löschen", true)) { db.events = {}; db.lastSeq = 0; db.lastSync = 0; db.demo = false; save(); render(); } });
+  on("#btnWipe", "click", async () => { if (await ask("Alle Daten in dieser App löschen? Daten in der Lampe bleiben erhalten.", "Löschen", true)) { resetSyncState(); db.events = {}; db.lastSeq = 0; db.lastSync = 0; db.demo = false; save(); render(); } });
   on("#btnClr", "click", async () => {
     if (!await ask("Alle Ereignisse in der Lampe endgültig löschen? Bereits abgeglichene Daten bleiben in der App.", "Lampe löschen", true)) return;
     try { await chars.ctrl.writeValue(new Uint8Array([0x03, 0x43, 0x4C, 0x52])); toast("Lampenspeicher gelöscht"); } catch (e) { toast(e.message, 4000); }
@@ -910,11 +1021,14 @@ function updEvent(id, patch) {
   if (e.src === "lampe" && !e.edited) { e.origTs = e.ts; e.origType = e.type; }
   e.edited = true;
   Object.assign(e, patch);
+  if (lampSeq(e)) queueNote(NOTE.EDIT, e.seq, e.ts, e.type);
+  changed();
 }
 let mSeq = 0;
-function addEvent(type, ts) { const id = "M" + Date.now() + "_" + (mSeq++); db.events[id] = { id, ts, type, flags: 0, src: "manuell", hidden: false, queued: true }; return id; }
+function addEvent(type, ts) { const id = "M" + Date.now() + "_" + (mSeq++); db.events[id] = { id, ts, type, flags: 0, src: "manuell", hidden: false, queued: true }; changed(); return id; }
 // Loeschen: Lampen-Ereignisse nur ausblenden (sonst kaemen sie beim Abgleich zurueck), eigene wirklich entfernen
-function delEvents(ids) { for (const id of ids) { const e = db.events[id]; if (!e) continue; if (e.src === "lampe") e.hidden = true; else delete db.events[id]; } }
+// Hochgeladene, aber noch nicht von der Lampe zurueckgekommene bleiben als "geloescht" stehen (Vermerk folgt beim Abgleich)
+function delEvents(ids) { for (const id of ids) { const e = db.events[id]; if (!e) continue; if (e.src === "lampe") { e.hidden = true; if (lampSeq(e)) queueNote(NOTE.DEL, e.seq); } else if (e.uploaded) e.hidden = true; else delete db.events[id]; } changed(); }
 
 // Eintrag bearbeiten (it = Eintrag aus dem Verlauf) oder neu anlegen (it = null)
 function editSheet(it) {
@@ -949,8 +1063,8 @@ function editSheet(it) {
     upd();
     q("#edCancel").onclick = () => closeSheet(true);
     if (q("#edGap")) q("#edGap").onclick = () => {
-      if (it.gap) db.gaps = gaps().filter(g => g !== it.gap);
-      else gaps().push({ id: "G" + Date.now(), from: it.prevEnd, to: it.ts });
+      if (it.gap) removeGap(it.gap);
+      else addGap(it.prevEnd, it.ts);
       save(); closeSheet(false); toast(it.gap ? "Lücke entfernt" : "Lücke markiert");
     };
     if (q("#edDel")) q("#edDel").onclick = async () => {
