@@ -64,6 +64,7 @@ nav button.act { color: var(--accent); font-weight: 600; }
 .item.tap { cursor: pointer; }
 .item.tap:active { background: var(--surface-2); }
 .item .chev { color: var(--text-secondary); }
+.item.gaprow { border: 1px dashed var(--text-secondary); border-radius: 10px; margin: 6px 0; color: var(--text-secondary); background: repeating-linear-gradient(135deg, transparent 0 8px, var(--surface-2) 8px 16px); }
 .item .t { width: 48px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .item .what { flex: 1; }
 .item.off { opacity: .45; text-decoration: line-through; }
@@ -260,13 +261,16 @@ function analyse() {
   return { sessions: ses, meals, diapers, lights, wakes };
 }
 // Nacht, die am Morgen von 'dayTs' endet: nightFrom Uhr am Vortag bis nightTo Uhr
+// Luecken: Zeitraeume, in denen Eintraege fehlen (vergessen). Sie zaehlen nicht in Abstaende und Durchschnitte.
+const gaps = () => db.gaps || (db.gaps = []);
+const inGap = (a, b) => gaps().some(g => g.from < b && g.to > a);
 function nightStats(A, dayTs) {
   const s = db.settings, d0 = dayStart(dayTs);
   const from = d0 - 86400 + (nv(s.nightFrom, 20)) * 3600, to = Math.min(d0 + (nv(s.nightTo, 8)) * 3600, nowS());
   if (to <= from) return null;
   const w = A.wakes.filter(x => x.end > from && x.start < to).map(x => ({ start: Math.max(x.start, from), end: Math.min(x.end, to) }));
   const pauses = []; for (let i = 1; i < w.length; i++) pauses.push((w[i].start - w[i - 1].end) / 60);
-  return { from, to, count: w.length, lightMin: w.reduce((a, x) => a + (x.end - x.start) / 60, 0),
+  return { from, to, gap: inGap(from, to), count: w.length, lightMin: w.reduce((a, x) => a + (x.end - x.start) / 60, 0),
     maxPause: pauses.length ? Math.max(...pauses) : null, avgPause: pauses.length ? pauses.reduce((a, b) => a + b, 0) / pauses.length : null };
 }
 function nextSide(A) {
@@ -372,7 +376,9 @@ async function sync() {
     const up = await uploadQueued();
     if (up) { toast(up + " Einträge an die Lampe übertragen"); await new Promise(r => setTimeout(r, 300)); }
     rx = [];
-    const from = Math.max(1, db.lastSeq - RESYNC_BACK + 1);
+    // Eintraege mit ungueltiger Zeit (Lampe war ohne Strom) erneut holen: die Lampe korrigiert sie, sobald die Uhr gestellt ist
+    const badSeqs = Object.values(db.events).filter(e => e.src === "lampe" && e.ts < 1e9 && !e.noFix && e.seq).map(e => e.seq);
+    const from = Math.max(1, Math.min(db.lastSeq - RESYNC_BACK + 1, ...badSeqs));
     const done = new Promise((res, rej) => { rxDone = res; setTimeout(() => rej(new Error("Zeitüberschreitung beim Abgleich")), 60000); });
     const b = new DataView(new ArrayBuffer(5)); b.setUint8(0, 0x01); b.setUint32(1, from, true);
     await gatt(() => chars.ctrl.writeValue(b.buffer));
@@ -395,6 +401,8 @@ async function sync() {
       for (const k of Object.keys(db.events)) if (k.startsWith("L")) { db.events["A" + db.lastSync + "_" + k] = { ...db.events[k], id: "A" + db.lastSync + "_" + k }; delete db.events[k]; }
       db.lastSeq = 0; save(); syncing = false; return sync();
     }
+    // nach dem Abgleich immer noch ungueltig -> nicht korrigierbar, nicht jedes Mal erneut holen
+    if (lampStatus && (lampStatus.flags & 1)) for (const e of Object.values(db.events)) if (e.src === "lampe" && e.ts < 1e9 && badSeqs.includes(e.seq)) e.noFix = true;
     db.lastSync = nowS(); save();
     const a = new DataView(new ArrayBuffer(5)); a.setUint8(0, 0x02); a.setUint32(1, db.lastSeq, true);
     await gatt(() => chars.ctrl.writeValue(a.buffer));
@@ -447,11 +455,12 @@ function barChart(days, { unit = "", height = 170 } = {}) {
     segs.forEach((p, j) => {
       const hgt = (H - B - Tp) * p.v / max, y = y0 - hgt, top = j === segs.length - 1;
       const gap = j > 0 ? 2 : 0;
-      s += top ? `<path d="${roundTop(cx - barW / 2, y, barW, hgt - gap, 4)}" fill="${p.color}"/>`
-               : `<rect x="${cx - barW / 2}" y="${y}" width="${barW}" height="${Math.max(0, hgt - gap)}" fill="${p.color}"/>`;
+      const op = d.dim ? ' opacity=".3"' : "";
+      s += top ? `<path d="${roundTop(cx - barW / 2, y, barW, hgt - gap, 4)}" fill="${p.color}"${op}/>`
+               : `<rect x="${cx - barW / 2}" y="${y}" width="${barW}" height="${Math.max(0, hgt - gap)}" fill="${p.color}"${op}/>`;
       y0 = y;
     });
-    const tipTxt = `<b>${h(d.tip || d.label)}</b><br>` + d.parts.map(p => `<span class="dot" style="background:${p.color}"></span>${h(p.name)}: ${fmtV(p.v)}${unit}`).join("<br>") + (d.parts.length > 1 ? `<br>Summe: ${fmtV(tot)}${unit}` : "");
+    const tipTxt = `<b>${h(d.tip || d.label)}</b><br>` + d.parts.map(p => `<span class="dot" style="background:${p.color}"></span>${h(p.name)}: ${fmtV(p.v)}${unit}`).join("<br>") + (d.parts.length > 1 ? `<br>Summe: ${fmtV(tot)}${unit}` : "") + (d.dim ? "<br><i>Lücke – zählt nicht im Durchschnitt</i>" : "");
     s += `<rect class="hit" x="${cx - bw / 2}" y="${Tp}" width="${bw}" height="${H - B - Tp}" data-tip="${h(tipTxt)}"/>`;
     if (n <= 14 || i % Math.ceil(n / 10) === 0) s += `<text x="${cx}" y="${H - 6}" text-anchor="middle">${h(d.label)}</text>`;
   });
@@ -498,6 +507,11 @@ function timeline(rows, A, key) {
   rows.forEach((r, i) => {
     const y = Tp + i * rowH + 4;
     if (!single) s += `<text x="0" y="${y + bh / 2 + 4}">${h(r.label)}</text>`;
+    for (const g of gaps()) {
+      const a = Math.max(g.from, r.a), b = Math.min(g.to, r.b);
+      if (b <= a) continue;
+      s += `<rect x="${X(a, r)}" y="${y - 2}" width="${Math.max(2, X(b, r) - X(a, r))}" height="${bh + lh + 7}" rx="3" fill="var(--text-secondary)" opacity=".18" data-tip="${h(`<b>Lücke</b> ${hm(g.from)}–${hm(g.to)}<br>Einträge fehlen, zählt nicht in der Auswertung`)}"/>`;
+    }
     for (const se of A.sessions) {
       const a = Math.max(se.start, r.a), b = Math.min(se.endEff, r.b);
       if (b <= a) continue;
@@ -667,6 +681,7 @@ function nightCard(A) {
     <div class="tile"><div class="v">${dur(n.lightMin)}</div><div class="l">Licht an gesamt</div></div>
     <div class="tile"><div class="v">${n.maxPause == null ? "–" : dur(n.maxPause)}</div><div class="l">längste Pause</div></div>
     <div class="tile"><div class="v">${n.avgPause == null ? "–" : dur(n.avgPause)}</div><div class="l">Ø Pause</div></div></div>
+    ${n.gap ? `<p class="small" style="margin:8px 0 0;color:var(--warn)">In dieser Nacht ist eine Lücke markiert – Werte unvollständig.</p>` : ""}
     <p class="small muted" style="margin:8px 0 0">Pause = Zeit zwischen zwei Lichtphasen. Kürzer als ${WAKE_MERGE_MIN} min zählt als ein Mal.</p></div>`;
 }
 function localInput(ts) { const d = new Date(ts * 1000); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
@@ -687,13 +702,25 @@ function viewVerlauf(A) {
   if (showHidden) for (const e of Object.values(db.events)) if ((e.hidden || e.flags & F.CANCEL) && e.type !== T.SYSTEM && e.ts > 1e9)
     items.push({ ts: e.ts, html: `${typeText(e.type)}${e.flags & F.CANCEL ? '<span class="badge">an der Lampe storniert</span>' : '<span class="badge">gelöscht</span>'}`, ids: [e.id], off: true, restorable: !!e.hidden });
   items.sort((a, b) => b.ts - a.ts);
+  // vorheriger Eintrag (fuer "Davor fehlen Eintraege") und vorhandene Luecken
+  const real = items.filter(x => !x.off);
+  real.forEach((it, i) => {
+    // Beginn der moeglichen Luecke: spaetestes Ende eines aelteren Eintrags vor diesem (ueberlappende Phasen zaehlen nicht)
+    let pe = null;
+    for (let j = i + 1; j < Math.min(real.length, i + 40); j++) { const x = real[j], e = x.end || x.ts; if (e < it.ts && (pe == null || e > pe)) pe = e; }
+    it.prevEnd = pe; it.gap = gaps().find(g => g.to === it.ts) || null;
+  });
+  for (const g of gaps()) items.push({ kind: "gap", ts: g.to - 0.5, g });
+  items.sort((a, b) => b.ts - a.ts);
   vItems = items;
   let out = `<div class="row" style="justify-content:space-between;margin-bottom:4px"><button data-new="1">+ Neuer Eintrag</button><label class="small muted"><input type="checkbox" id="chkHidden" ${showHidden ? "checked" : ""}> gelöschte/stornierte zeigen</label></div>
-    <p class="small muted" style="margin:6px 2px">${items.length} Einträge · zum Ändern oder Löschen antippen</p><div class="list">`, cur = "";
+    <p class="small muted" style="margin:6px 2px">${real.length} Einträge · zum Ändern, Löschen oder Markieren einer Lücke antippen</p><div class="list">`, cur = "";
   items.forEach((it, i) => {
     const k = dayKey(it.ts);
     if (k !== cur) { cur = k; out += `<div class="day">${dayLabel(k)}</div>`; }
-    out += it.off
+    out += it.kind === "gap"
+      ? `<div class="item tap gaprow" data-gap="${it.g.id}"><span class="t"></span><span class="what">Lücke: Einträge fehlen ${dayKey(it.g.from) === dayKey(it.g.to) ? "" : dayLabel(dayKey(it.g.from)) + " "}${hm(it.g.from)} – ${hm(it.g.to)}<br><span class="small muted">zählt nicht in Abständen und Durchschnitten · antippen zum Entfernen</span></span></div>`
+      : it.off
       ? `<div class="item off"><span class="t">${hm(it.ts)}</span><span class="what">${it.html}</span>${it.restorable ? `<button data-restore="${it.ids.join(",")}">wiederherstellen</button>` : ""}</div>`
       : `<div class="item tap" data-i="${i}"><span class="t">${hm(it.ts)}</span><span class="what">${it.html}</span><span class="chev">›</span></div>`;
   });
@@ -708,8 +735,8 @@ function viewStatistik(A) {
     const e = s + 86400, meals = A.meals.filter(m => m.start >= s && m.start < e), di = A.diapers.filter(x => x.ts >= s && x.ts < e);
     const ses = A.sessions.filter(x => x.start >= s && x.start < e);
     const starts = A.meals.filter(m => m.start >= s - 86400 && m.start < e).map(m => m.start);
-    const gaps = []; for (let i = 1; i < starts.length; i++) if (starts[i] >= s) gaps.push((starts[i] - starts[i - 1]) / 60);
-    return { s, label: range <= 7 ? WD[new Date(s * 1000).getDay()] : new Date(s * 1000).getDate() + ".", tip: dayLabel(dayKey(s)),
+    const gaps = []; for (let i = 1; i < starts.length; i++) if (starts[i] >= s && !inGap(starts[i - 1], starts[i])) gaps.push((starts[i] - starts[i - 1]) / 60);
+    return { s, gap: inGap(s, e), label: range <= 7 ? WD[new Date(s * 1000).getDay()] : new Date(s * 1000).getDate() + ".", tip: dayLabel(dayKey(s)),
       meals: meals.length, L: ses.filter(x => x.side === 1).reduce((a, x) => a + x.min, 0), R: ses.filter(x => x.side === 2).reduce((a, x) => a + x.min, 0),
       urin: di.filter(x => x.type === T.URIN).length, stuhl: di.filter(x => x.type === T.STUHL).length,
       avgDur: meals.length ? meals.reduce((a, m) => a + m.min, 0) / meals.length : null,
@@ -717,18 +744,19 @@ function viewStatistik(A) {
       maxGap: gaps.length ? Math.max(...gaps) / 60 : null };
   });
   per.forEach(p => { p.night = nightStats(A, p.s + 43200); });
-  const withData = per.filter(p => p.meals || p.urin || p.stuhl);
-  const nights = per.map(p => p.night).filter(n => n && (n.count || n.lightMin));
+  const withData = per.filter(p => !p.gap && (p.meals || p.urin || p.stuhl));
+  const nGap = per.filter(p => p.gap).length;
+  const nights = per.map(p => p.night).filter(n => n && !n.gap && (n.count || n.lightMin));
   const navg = f => { const v = nights.map(f).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const avg = f => { const v = withData.map(f).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-  const sumL = per.reduce((a, p) => a + p.L, 0), sumR = per.reduce((a, p) => a + p.R, 0);
+  const sumL = withData.reduce((a, p) => a + p.L, 0), sumR = withData.reduce((a, p) => a + p.R, 0);
   const pctL = sumL + sumR ? Math.round(100 * sumL / (sumL + sumR)) : null;
   const f1 = v => v == null ? "–" : fmtV(v);
   const segBtns = [7, 14, 30].map(r => `<button data-range="${r}" class="${r === range ? "act" : ""}">${r} Tage</button>`).join("");
   const tlDays = days.slice(-Math.min(range, 14)).reverse();
   return `
   <div class="row" style="margin-bottom:10px"><div class="seg">${segBtns}</div></div>
-  <div class="card"><h2>Durchschnitt pro Tag (${withData.length} Tage mit Daten)</h2><div class="grid4">
+  <div class="card"><h2>Durchschnitt pro Tag (${withData.length} Tage mit Daten${nGap ? ", " + nGap + " mit Lücke ausgelassen" : ""})</h2><div class="grid4">
     <div class="tile"><div class="v">${f1(avg(p => p.meals))}</div><div class="l">Mahlzeiten</div></div>
     <div class="tile"><div class="v">${avg(p => p.avgDur) == null ? "–" : dur(avg(p => p.avgDur))}</div><div class="l">Dauer je Mahlzeit</div></div>
     <div class="tile"><div class="v">${avg(p => p.avgGap) == null ? "–" : dur(avg(p => p.avgGap) * 60)}</div><div class="l">Abstand (Beginn zu Beginn)</div></div>
@@ -738,22 +766,22 @@ function viewStatistik(A) {
     <div class="tile"><div class="v">${avg(p => p.maxGap) == null ? "–" : dur(avg(p => p.maxGap) * 60)}</div><div class="l">längste Pause</div></div>
     <div class="tile"><div class="v">${dur(avg(p => p.L + p.R) || 0)}</div><div class="l">Stillzeit gesamt</div></div>
   </div></div>
-  <div class="card"><h2>Mahlzeiten pro Tag</h2>${barChart(per.map(p => ({ label: p.label, tip: p.tip, parts: [{ v: p.meals, color: "var(--accent)", name: "Mahlzeiten" }] })))}</div>
+  <div class="card"><h2>Mahlzeiten pro Tag</h2>${barChart(per.map(p => ({ label: p.label, tip: p.tip, dim: p.gap, parts: [{ v: p.meals, color: "var(--accent)", name: "Mahlzeiten" }] })))}</div>
   <div class="card"><h2>Stillzeit pro Tag (min)</h2>${legend([["Links", "var(--links)"], ["Rechts", "var(--rechts)"]])}
-    ${barChart(per.map(p => ({ label: p.label, tip: p.tip, parts: [{ v: Math.round(p.L), color: "var(--links)", name: "Links" }, { v: Math.round(p.R), color: "var(--rechts)", name: "Rechts" }] })), { unit: " min" })}</div>
-  <div class="card"><h2>Ø Abstand zwischen Mahlzeiten (h)</h2>${lineChart(per.map(p => ({ label: p.label, tip: p.tip, v: p.avgGap == null ? null : Math.round(p.avgGap * 10) / 10 })), { unit: " h" })}</div>
+    ${barChart(per.map(p => ({ label: p.label, tip: p.tip, dim: p.gap, parts: [{ v: Math.round(p.L), color: "var(--links)", name: "Links" }, { v: Math.round(p.R), color: "var(--rechts)", name: "Rechts" }] })), { unit: " min" })}</div>
+  <div class="card"><h2>Ø Abstand zwischen Mahlzeiten (h)</h2>${lineChart(per.map(p => ({ label: p.label, tip: p.tip, v: p.gap || p.avgGap == null ? null : Math.round(p.avgGap * 10) / 10 })), { unit: " h" })}</div>
   <div class="card"><h2>Windeln pro Tag</h2>${legend([["Urin", "var(--urin)"], ["Stuhl", "var(--stuhl)"]])}
-    ${barChart(per.map(p => ({ label: p.label, tip: p.tip, parts: [{ v: p.urin, color: "var(--urin)", name: "Urin" }, { v: p.stuhl, color: "var(--stuhl)", name: "Stuhl" }] })))}</div>
+    ${barChart(per.map(p => ({ label: p.label, tip: p.tip, dim: p.gap, parts: [{ v: p.urin, color: "var(--urin)", name: "Urin" }, { v: p.stuhl, color: "var(--stuhl)", name: "Stuhl" }] })))}</div>
   <div class="card"><h2>Nächte (${nv(db.settings.nightFrom, 20)}–${nv(db.settings.nightTo, 8)} Uhr, ${nights.length} mit Daten)</h2><div class="grid4">
     <div class="tile"><div class="v">${f1(navg(n => n.count))}</div><div class="l">× Licht an pro Nacht</div></div>
     <div class="tile"><div class="v">${navg(n => n.lightMin) == null ? "–" : dur(navg(n => n.lightMin))}</div><div class="l">Licht an gesamt</div></div>
     <div class="tile"><div class="v">${navg(n => n.maxPause) == null ? "–" : dur(navg(n => n.maxPause))}</div><div class="l">Ø längste Pause</div></div>
     <div class="tile"><div class="v">${navg(n => n.avgPause) == null ? "–" : dur(navg(n => n.avgPause))}</div><div class="l">Ø Pause</div></div></div></div>
-  <div class="card"><h2>Licht an pro Nacht</h2>${barChart(per.map(p => ({ label: p.label, tip: "Nacht auf " + p.tip, parts: [{ v: p.night ? p.night.count : 0, color: "var(--licht)", name: "Licht an" }] })), { unit: "×" })}</div>
-  <div class="card"><h2>Längste Pause pro Nacht (h)</h2>${lineChart(per.map(p => ({ label: p.label, tip: "Nacht auf " + p.tip, v: p.night && p.night.maxPause != null ? Math.round(p.night.maxPause / 6) / 10 : null })), { unit: " h", color: "var(--licht)" })}</div>
+  <div class="card"><h2>Licht an pro Nacht</h2>${barChart(per.map(p => ({ label: p.label, tip: "Nacht auf " + p.tip, dim: !!(p.night && p.night.gap), parts: [{ v: p.night ? p.night.count : 0, color: "var(--licht)", name: "Licht an" }] })), { unit: "×" })}</div>
+  <div class="card"><h2>Längste Pause pro Nacht (h)</h2>${lineChart(per.map(p => ({ label: p.label, tip: "Nacht auf " + p.tip, v: p.night && !p.night.gap && p.night.maxPause != null ? Math.round(p.night.maxPause / 6) / 10 : null })), { unit: " h", color: "var(--licht)" })}</div>
   <div class="card"><h2>Tagesrhythmus</h2>${tlRange("s", tlRowsStat(tlDays))}${legend([["Links", "var(--links)"], ["Rechts", "var(--rechts)"], ["Urin", "var(--urin)"], ["Stuhl", "var(--stuhl)"], ["Licht an", "var(--licht)"]])}${timeline(tlRowsStat(tlDays), A, "s")}</div>
   <div class="card"><details><summary>Tabelle</summary><div style="overflow-x:auto"><table class="tv"><tr><th>Tag</th><th>Mahlz.</th><th>Links min</th><th>Rechts min</th><th>Ø Abstand h</th><th>Urin</th><th>Stuhl</th><th>Licht an (Nacht)</th><th>längste Pause h</th></tr>
-    ${per.slice().reverse().map(p => `<tr><td>${h(p.tip)}</td><td>${p.meals}</td><td>${Math.round(p.L)}</td><td>${Math.round(p.R)}</td><td>${p.avgGap == null ? "–" : fmtV(p.avgGap)}</td><td>${p.urin}</td><td>${p.stuhl}</td><td>${p.night ? p.night.count : "–"}</td><td>${p.night && p.night.maxPause != null ? fmtV(p.night.maxPause / 60) : "–"}</td></tr>`).join("")}</table></div></details></div>`;
+    ${per.slice().reverse().map(p => `<tr><td>${h(p.tip)}${p.gap ? " (Lücke)" : ""}</td><td>${p.meals}</td><td>${Math.round(p.L)}</td><td>${Math.round(p.R)}</td><td>${p.avgGap == null ? "–" : fmtV(p.avgGap)}</td><td>${p.urin}</td><td>${p.stuhl}</td><td>${p.night ? p.night.count : "–"}</td><td>${p.night && p.night.maxPause != null ? fmtV(p.night.maxPause / 60) : "–"}</td></tr>`).join("")}</table></div></details></div>`;
 }
 function viewEinstellungen() {
   const s = db.settings, con = !!chars.ctrl;
@@ -786,6 +814,10 @@ function bind() {
   const on = (sel, ev, fn) => { const el = $(sel); if (el) el.addEventListener(ev, fn); };
   document.querySelectorAll("[data-i]").forEach(el => el.onclick = () => editSheet(vItems[+el.dataset.i]));
   document.querySelectorAll("[data-new]").forEach(b => b.onclick = () => editSheet(null));
+  document.querySelectorAll("[data-gap]").forEach(el => el.onclick = async () => {
+    if (!await ask("Diese Lücke entfernen? Die Zeit zählt dann wieder normal in der Auswertung.", "Entfernen", true)) return;
+    db.gaps = gaps().filter(g => g.id !== el.dataset.gap); save(); render();
+  });
   document.querySelectorAll("[data-key]").forEach(b => b.onclick = () => pressKey(+b.dataset.key));
   document.querySelectorAll("[data-restore]").forEach(b => b.onclick = () => { for (const id of b.dataset.restore.split(",")) if (db.events[id]) db.events[id].hidden = false; save(); render(); });
   // Zeitstrahl: Zoom-Stufen, Verschieben per Knopf oder Wischen
@@ -901,6 +933,8 @@ function editSheet(it) {
     <label class="f" id="edEndF"><span>Ende${it && it.running ? " (leer lassen = läuft noch)" : ""}</span><input id="edEnd" type="datetime-local" value="${en ? localInput(en) : ""}"></label>
     <p class="small muted" id="edInfo" style="margin:4px 0 0"></p>
     ${orig.length ? `<p class="small muted" style="margin:4px 0 0">Ursprünglich von der Lampe: ${orig.map(e => hm(e.origTs)).join(" – ")} Uhr</p>` : ""}
+    ${!isNew && it.prevEnd != null ? `<div style="margin-top:12px"><button id="edGap">${it.gap ? "Lücke davor entfernen" : "Davor fehlen Einträge (Lücke)"}</button>
+      <p class="small muted" style="margin:4px 0 0">${it.gap ? "Die Zeit davor zählt dann wieder normal." : `Die Zeit seit dem vorherigen Eintrag (${hm(it.prevEnd)}) zählt dann nicht in Abständen und Durchschnitten.`}</p></div>` : ""}
     <div class="actions">${isNew ? "" : `<button id="edDel" class="danger">Löschen</button>`}<span class="sp"></span><button id="edCancel">Abbrechen</button><button id="edSave" class="primary">Speichern</button></div>`;
   openSheet(html, box => {
     const q = s => box.querySelector(s), typ = () => q("#edType") ? q("#edType").value : "LI";
@@ -914,6 +948,11 @@ function editSheet(it) {
     ["#edStart", "#edEnd", "#edType"].forEach(s => { const el = q(s); if (el) { el.addEventListener("input", upd); el.addEventListener("change", upd); } });
     upd();
     q("#edCancel").onclick = () => closeSheet(true);
+    if (q("#edGap")) q("#edGap").onclick = () => {
+      if (it.gap) db.gaps = gaps().filter(g => g !== it.gap);
+      else gaps().push({ id: "G" + Date.now(), from: it.prevEnd, to: it.ts });
+      save(); closeSheet(false); toast(it.gap ? "Lücke entfernt" : "Lücke markiert");
+    };
     if (q("#edDel")) q("#edDel").onclick = async () => {
       if (!await ask("Diesen Eintrag löschen?" + (it.ids.some(id => db.events[id] && db.events[id].src === "lampe") ? " (Er bleibt unter „gelöschte zeigen“ wiederherstellbar.)" : ""), "Löschen", true)) return;
       delEvents(it.ids); save(); toast("Gelöscht"); render();
